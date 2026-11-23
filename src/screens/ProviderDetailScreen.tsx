@@ -7,6 +7,14 @@ import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
 
+/**
+ * M9 will wire Call:
+ * - POST /api/calls/authorize (with customer lat/lng)
+ * - POST /api/calls/{authToken}/handoff → tel: URI → Linking.openURL
+ * - deny → display provider_unavailable_label
+ * - 422 location_required → reopen AreaPicker
+ * Never log tokens or raw phone numbers.
+ */
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {provider} = route.params;
@@ -50,7 +58,8 @@ export function ProviderDetailScreen({navigation, route}: Props) {
               minHeight: tokens.touch.minTouch,
             },
           ]}>
-          <Text style={{color: colors.textOnBrand, fontWeight: '700', fontSize: 16}}>
+          <Text
+            style={{color: colors.textOnBrand, fontWeight: '700', fontSize: 16}}>
             Call
           </Text>
         </Pressable>
@@ -59,7 +68,8 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           style={[
             styles.loginBox,
             {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
-          ]}>
+          ]}
+          testID="login-to-call">
           <Text
             style={{
               color: colors.textPrimary,
@@ -69,30 +79,10 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             }}>
             Login to call
           </Text>
-          <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+          <Text style={{color: colors.textSecondary}}>
             You&apos;ll be asked to verify your phone before calling. Coming in
             the next update.
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Preview call gate"
-            onPress={() =>
-              navigation.navigate('CallGate', {
-                providerName: provider.display_name ?? 'Provider',
-                providerId: provider.provider_id,
-              })
-            }
-            style={[
-              styles.previewBtn,
-              {
-                borderColor: colors.brandDeepBlue,
-                minHeight: tokens.touch.minTouch,
-              },
-            ]}>
-            <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-              Preview call steps
-            </Text>
-          </Pressable>
         </View>
       )}
 
@@ -120,12 +110,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 16,
-  },
-  previewBtn: {
-    borderWidth: 1.5,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   backBtn: {
     marginTop: 16,

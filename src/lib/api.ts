@@ -156,6 +156,7 @@ export type DiscoverProvidersParams = {
   radius_km?: number;
   limit?: number;
   service_category_id?: number;
+  q?: string;
   named_area?: string;
 };
 
@@ -169,6 +170,9 @@ export async function discoverProviders(
   query.set('limit', String(params.limit ?? 20));
   if (params.service_category_id != null) {
     query.set('service_category_id', String(params.service_category_id));
+  }
+  if (params.q) {
+    query.set('q', params.q);
   }
   if (params.named_area) {
     query.set('named_area', params.named_area);

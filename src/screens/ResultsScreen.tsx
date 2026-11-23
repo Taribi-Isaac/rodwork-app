@@ -27,8 +27,8 @@ const ROW_HEIGHT = 88;
 
 export function ResultsScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
-  const queryLabel =
-    route.params.categoryLabel || route.params.q || 'providers';
+  const textQuery = route.params.q?.trim() || undefined;
+  const categoryLabel = route.params.categoryLabel;
   const [area, setArea] = useState<SearchArea | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [state, setState] = useState<LoadState>('loading');
@@ -46,6 +46,8 @@ export function ResultsScreen({navigation, route}: Props) {
         radius_km: 25,
         limit: 20,
         service_category_id: route.params.service_category_id,
+        // Text search from Discover input; category taps may also pass q as label.
+        q: textQuery,
       });
 
       if (!result.ok) {
@@ -66,7 +68,7 @@ export function ResultsScreen({navigation, route}: Props) {
       setProviders(rows);
       setState(rows.length === 0 ? 'empty' : 'success');
     },
-    [route.params.service_category_id],
+    [route.params.service_category_id, textQuery],
   );
 
   useEffect(() => {
@@ -227,9 +229,12 @@ export function ResultsScreen({navigation, route}: Props) {
 
       {state === 'empty' ? (
         <View style={styles.center}>
-          <Text style={[styles.message, {color: colors.textPrimary}]}>
-            No providers found for &apos;{queryLabel}&apos; near{' '}
-            {area?.areaLabel ?? 'your area'}. Try a different service or area.
+          <Text
+            style={[styles.message, {color: colors.textPrimary}]}
+            testID="results-empty-copy">
+            {categoryLabel
+              ? `No ${categoryLabel} providers found near ${area?.areaLabel ?? 'your area'}. Try a different area or browse other categories.`
+              : `No providers found for '${textQuery ?? 'providers'}' near ${area?.areaLabel ?? 'your area'}. Try a different service or area.`}
           </Text>
           <Pressable
             accessibilityRole="button"

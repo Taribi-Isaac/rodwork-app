@@ -2,15 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const SEARCH_AREA_KEY = 'rodwork.lastSearchArea';
 
-/**
- * Provisional Port Harcourt centroid used when the customer types an area
- * name without GPS (reverse-geocoding deferred — ARCH-D07).
- */
-export const PROVISIONAL_AREA_COORDS = {
-  lat: 4.8156,
-  lng: 7.0498,
-} as const;
-
 export type SearchArea = {
   lat: number;
   lng: number;

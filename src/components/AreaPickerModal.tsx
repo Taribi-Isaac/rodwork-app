@@ -11,10 +11,8 @@ import {
 } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import {useTheme} from '../theme/ThemeProvider';
-import {
-  PROVISIONAL_AREA_COORDS,
-  type SearchArea,
-} from '../lib/searchArea';
+import {lookupNigerianCity} from '../data/nigerianCities';
+import type {SearchArea} from '../lib/searchArea';
 
 type Props = {
   visible: boolean;
@@ -40,6 +38,7 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
   const {colors, tokens} = useTheme();
   const [areaText, setAreaText] = useState('');
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [unrecognisedArea, setUnrecognisedArea] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const onUseTypedArea = () => {
@@ -47,19 +46,27 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
     if (!label) {
       return;
     }
-    // Reverse-geocoding deferred (ARCH-D07). Use provisional coords + label.
+    // City lookup is a temporary bridge until reverse-geocoding (ARCH-D07) closes.
+    // Extend the city list as needed; the lookup is client-side only.
+    const city = lookupNigerianCity(label);
+    if (!city) {
+      setUnrecognisedArea(true);
+      return;
+    }
     onSelect({
-      lat: PROVISIONAL_AREA_COORDS.lat,
-      lng: PROVISIONAL_AREA_COORDS.lng,
-      areaLabel: label,
+      lat: city.lat,
+      lng: city.lng,
+      areaLabel: city.displayName,
     });
     setAreaText('');
     setPermissionDenied(false);
+    setUnrecognisedArea(false);
   };
 
   const onUseCurrentLocation = async () => {
     setBusy(true);
     setPermissionDenied(false);
+    setUnrecognisedArea(false);
     try {
       if (Platform.OS === 'android') {
         const granted = await requestAndroidLocationPermission();
@@ -112,8 +119,11 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
           </Text>
           <TextInput
             value={areaText}
-            onChangeText={setAreaText}
-            placeholder="e.g. Port Harcourt, GRA"
+            onChangeText={text => {
+              setAreaText(text);
+              setUnrecognisedArea(false);
+            }}
+            placeholder="e.g. Lagos, Abuja, Port Harcourt"
             placeholderTextColor={colors.textSecondary}
             accessibilityLabel="Area or neighbourhood name"
             style={[
@@ -126,8 +136,19 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
             ]}
           />
           {permissionDenied ? (
-            <Text style={[styles.denied, {color: colors.danger}]}>
+            <Text
+              style={[styles.denied, {color: colors.danger}]}
+              testID="area-permission-denied">
               Location permission was denied. You can type your area instead.
+            </Text>
+          ) : null}
+          {unrecognisedArea ? (
+            <Text
+              style={[styles.denied, {color: colors.danger}]}
+              testID="area-unrecognised">
+              We don&apos;t recognise that area yet. Try &apos;Use my current
+              location&apos; or type a major city name (Lagos, Abuja, Port
+              Harcourt, ...).
             </Text>
           ) : null}
           <Pressable

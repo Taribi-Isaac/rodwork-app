@@ -68,7 +68,43 @@ test('ResultsScreen renders need-area state', async () => {
   ).toBeTruthy();
 });
 
-test('ProviderDetailScreen renders Login to call when unauthenticated', async () => {
+test('ResultsScreen empty copy uses q variant', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage')
+    .default;
+  await AsyncStorage.setItem(
+    'rodwork.lastSearchArea',
+    JSON.stringify({lat: 6.524, lng: 3.379, areaLabel: 'Lagos'}),
+  );
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({data: [], next_cursor: null}),
+  }) as unknown as typeof fetch;
+
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(
+      wrap(
+        <ResultsScreen
+          navigation={nav}
+          route={
+            {key: 'r2', name: 'Results', params: {q: 'Electrician'}} as never
+          }
+        />,
+      ),
+    );
+  });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  const copy = tree!.root.findByProps({testID: 'results-empty-copy'});
+  expect(String(copy.props.children)).toContain("No providers found for 'Electrician'");
+  expect(String(copy.props.children)).toContain('Lagos');
+});
+
+test('ProviderDetailScreen renders Login to call without preview gate', async () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
@@ -95,9 +131,10 @@ test('ProviderDetailScreen renders Login to call when unauthenticated', async ()
     );
   });
   expect(tree!.root.findByProps({testID: 'screen-ProviderDetail'})).toBeTruthy();
-  expect(
+  expect(tree!.root.findByProps({testID: 'login-to-call'})).toBeTruthy();
+  expect(() =>
     tree!.root.findByProps({accessibilityLabel: 'Preview call gate'}),
-  ).toBeTruthy();
+  ).toThrow();
 });
 
 test('CallGateScreen renders disabled Start Call', async () => {
