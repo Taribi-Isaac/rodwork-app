@@ -1,8 +1,19 @@
+import type {DiscoveryProvider} from '../lib/api';
+
 export type DiscoverStackParamList = {
   DiscoverHome: undefined;
-  ProviderDetail: undefined;
-  CallGate: undefined;
-  Handoff: undefined;
+  Results: {
+    q?: string;
+    service_category_id?: number;
+    categoryLabel?: string;
+  };
+  ProviderDetail: {
+    provider: DiscoveryProvider;
+  };
+  CallGate: {
+    providerName: string;
+    providerId: number;
+  };
 };
 
 export type RootTabParamList = {

@@ -36,7 +36,7 @@ jest.mock('@react-navigation/native-stack', () => {
   };
 });
 
-test('App renders navigation root', async () => {
+test('App renders with ThemeProvider and ErrorBoundary', async () => {
   await ReactTestRenderer.act(() => {
     ReactTestRenderer.create(<App />);
   });

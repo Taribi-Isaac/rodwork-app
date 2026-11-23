@@ -10,6 +10,20 @@ export type ApiResult<T> =
   | {ok: true; data: T; status: number}
   | {ok: false; error: ApiEnvelopeError; status: number};
 
+export type DiscoveryProvider = {
+  provider_id: number;
+  display_name: string | null;
+  approximate_distance_km: number | null;
+  is_live_nearby: boolean;
+  availability_label: string;
+  coverage_label?: string;
+};
+
+export type DiscoveryResponse = {
+  data: DiscoveryProvider[];
+  next_cursor: number | null;
+};
+
 let bearerToken: string | null = null;
 
 /** Session token holder (AsyncStorage for now — NOT for production secrets). */
@@ -31,6 +45,35 @@ function isEnvelopeError(value: unknown): value is ApiEnvelopeError {
     typeof v.code === 'string' &&
     typeof v.message === 'string'
   );
+}
+
+function fallbackErrorForStatus(status: number): ApiEnvelopeError {
+  if (status === 422) {
+    return {
+      status: 'error',
+      code: 'location_required',
+      message: 'We need your location to check which providers serve your area.',
+    };
+  }
+  if (status === 429) {
+    return {
+      status: 'error',
+      code: 'too_many_requests',
+      message: 'Too many requests. Please wait a moment and try again.',
+    };
+  }
+  if (status >= 500) {
+    return {
+      status: 'error',
+      code: 'server_error',
+      message: 'Something went wrong on our side. Please try again.',
+    };
+  }
+  return {
+    status: 'error',
+    code: 'http_error',
+    message: 'Request failed.',
+  };
 }
 
 /**
@@ -90,11 +133,7 @@ export async function apiRequest<T = unknown>(
     return {
       ok: false,
       status: response.status,
-      error: {
-        status: 'error',
-        code: 'http_error',
-        message: 'Request failed.',
-      },
+      error: fallbackErrorForStatus(response.status),
     };
   }
 
@@ -109,4 +148,42 @@ export async function getHealth(): Promise<
   ApiResult<{status: string; app: string; time: string}>
 > {
   return apiRequest('/api/health');
+}
+
+export type DiscoverProvidersParams = {
+  lat: number;
+  lng: number;
+  radius_km?: number;
+  limit?: number;
+  service_category_id?: number;
+  named_area?: string;
+};
+
+export async function discoverProviders(
+  params: DiscoverProvidersParams,
+): Promise<ApiResult<DiscoveryResponse>> {
+  const query = new URLSearchParams();
+  query.set('lat', String(params.lat));
+  query.set('lng', String(params.lng));
+  query.set('radius_km', String(params.radius_km ?? 25));
+  query.set('limit', String(params.limit ?? 20));
+  if (params.service_category_id != null) {
+    query.set('service_category_id', String(params.service_category_id));
+  }
+  if (params.named_area) {
+    query.set('named_area', params.named_area);
+  }
+  return apiRequest<DiscoveryResponse>(
+    `/api/discovery/providers?${query.toString()}`,
+  );
+}
+
+export function formatDistanceKm(km: number | null | undefined): string {
+  if (km == null || Number.isNaN(km)) {
+    return 'Distance unknown';
+  }
+  if (km < 1) {
+    return 'Less than 1 km away';
+  }
+  return `${km.toFixed(1)} km away`;
 }
