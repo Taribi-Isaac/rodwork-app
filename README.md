@@ -24,13 +24,40 @@ npm run android
 
 ## Pointing at the backend
 
-`src/config/api.ts`:
+`src/config/api.ts` resolves at runtime via `resolveApiBaseUrl`:
 
 | Runtime | `API_BASE_URL` |
 |---------|----------------|
 | Android emulator | `http://10.0.2.2:8000` |
+| Android physical (`__DEV__`) | `http://localhost:8000` — requires `adb reverse tcp:8000 tcp:8000` |
 | iOS simulator | `http://localhost:8000` |
-| Physical device | Mac LAN IP, e.g. `http://192.168.x.x:8000` |
+| Production | unset until build-time env is wired |
+
+### Physical Android (TECNO) retest
+
+```bash
+# Terminal A — backend
+cd backend && php artisan serve --host=0.0.0.0 --port=8000
+
+# Terminal B — reverse + install
+adb reverse tcp:8000 tcp:8000
+cd app && nvm use && npm run android
+```
+
+## Splash screen
+
+Default BootSplash is **blue** (`#000066` + `logo-icon.png`) for reliable cold-start.
+
+Photo splash asset is prepared at `src/assets/splash/artisan-splash.jpg` (1080×1920 from Decision 2A `female-artisan-on-vest.jpg`). To test photo splash on device, set `SPLASH_MODE=photo` and rebuild; revert if rendering is unstable.
+
+```bash
+# Optional photo splash experiment (not the default)
+SPLASH_MODE=photo npx react-native-bootsplash generate src/assets/splash/artisan-splash.jpg \
+  --platforms=android,ios --background="#000066" --logo-width=120
+# then rebuild; restore blue logo generate if unstable
+```
+
+See `src/config/splash.ts` (`SPLASH_MODE` defaults to `'blue'`).
 
 ## Navigation (UI-Spec §3.1 / UX-D01)
 
@@ -57,7 +84,7 @@ See [`src/theme/tokens.ts`](src/theme/tokens.ts). Brand colours (`#000066`, `#03
 
 ## Location permission
 
-Manual area picker is the **primary** path. GPS (“Use my current location”) is offered; reverse-geocoding is deferred (**ARCH-D07**). Typed areas use a provisional Port Harcourt centroid until geocoding exists.
+Hybrid location (Decision 1C): GPS is requested on Search when no cache exists; a pre-permission prompt (Decision 3A) runs first. Manual area always overrides GPS. Cached locations expire after **24 hours** (Decision 2B). Reverse-geocoding remains deferred (**ARCH-D07**); typed cities use the client `nigerianCities` lookup.
 
 ## TODO before production
 

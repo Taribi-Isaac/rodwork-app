@@ -1,7 +1,8 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
-  Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,10 +10,19 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useTheme} from '../theme/ThemeProvider';
 import {AreaPickerModal} from '../components/AreaPickerModal';
-import {loadSearchArea, saveSearchArea, type SearchArea} from '../lib/searchArea';
+import {LocationPermissionPrompt} from '../components/LocationPermissionPrompt';
+import {
+  cacheGpsLocation,
+  getCurrentLocation,
+  loadCachedSearchLocation,
+  requestLocationPermission,
+  setManualLocation,
+  type SearchLocation,
+} from '../lib/location';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'DiscoverHome'>;
@@ -26,22 +36,48 @@ const CATEGORIES = [
   {key: 'ac', label: 'AC Technician', icon: '❄️'},
 ] as const;
 
-// Chosen once per JS runtime / app launch (Task 3a).
-const heroImage =
-  Math.random() < 0.5
-    ? require('../assets/artisans/female-artisan-on-vest.jpg')
-    : require('../assets/artisans/male-artisan-on-coverall.jpg');
-
 export function DiscoverHomeScreen({navigation}: Props) {
   const {colors, tokens} = useTheme();
   const [query, setQuery] = useState('');
-  const [area, setArea] = useState<SearchArea | null>(null);
+  const [location, setLocation] = useState<SearchLocation | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [pendingQuery, setPendingQuery] = useState<string | undefined>();
+  const [pendingCategoryLabel, setPendingCategoryLabel] = useState<
+    string | undefined
+  >();
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
-    loadSearchArea().then(setArea);
+    loadCachedSearchLocation().then(setLocation);
   }, []);
+
+  const goToResults = useCallback(
+    (
+      q: string | undefined,
+      loc: SearchLocation,
+      categoryLabel?: string,
+    ) => {
+      navigation.navigate('Results', {
+        q,
+        categoryLabel,
+        lat: loc.lat,
+        lng: loc.lng,
+        areaLabel: loc.areaLabel,
+      });
+    },
+    [navigation],
+  );
+
+  const beginSearch = (q: string | undefined, categoryLabel?: string) => {
+    if (location) {
+      goToResults(q, location, categoryLabel);
+      return;
+    }
+    setPendingQuery(q);
+    setPendingCategoryLabel(categoryLabel);
+    setPromptOpen(true);
+  };
 
   const onVoicePress = () => {
     Alert.alert(
@@ -57,248 +93,257 @@ export function DiscoverHomeScreen({navigation}: Props) {
       inputRef.current?.focus();
       return;
     }
-    navigation.navigate('Results', {q});
+    beginSearch(q);
   };
 
-  const onAreaSelected = async (selected: SearchArea) => {
-    await saveSearchArea(selected);
-    setArea(selected);
-    setPickerOpen(false);
+  const onUseLocationFromPrompt = async () => {
+    setPromptOpen(false);
+    const permission = await requestLocationPermission();
+    if (permission !== 'granted') {
+      setPickerOpen(true);
+      return;
+    }
+    const coords = await getCurrentLocation();
+    if (!coords) {
+      setPickerOpen(true);
+      return;
+    }
+    const loc = await cacheGpsLocation(coords);
+    setLocation(loc);
+    goToResults(pendingQuery, loc, pendingCategoryLabel);
+    setPendingQuery(undefined);
+    setPendingCategoryLabel(undefined);
   };
+
+  const onChooseAreaFromPrompt = () => {
+    setPromptOpen(false);
+    setPickerOpen(true);
+  };
+
+  const onAreaSelected = async (selected: {
+    lat: number;
+    lng: number;
+    areaLabel: string;
+  }) => {
+    await setManualLocation(selected);
+    const loc: SearchLocation = {
+      lat: selected.lat,
+      lng: selected.lng,
+      source: 'manual',
+      areaLabel: selected.areaLabel,
+    };
+    setLocation(loc);
+    setPickerOpen(false);
+    if (pendingQuery || pendingCategoryLabel) {
+      goToResults(pendingQuery, loc, pendingCategoryLabel);
+      setPendingQuery(undefined);
+      setPendingCategoryLabel(undefined);
+    }
+  };
+
+  const areaDisplay =
+    location?.areaLabel && location.areaLabel !== 'your current location'
+      ? location.areaLabel
+      : location
+        ? 'your current location'
+        : null;
 
   return (
-    <View style={[styles.root, {backgroundColor: colors.surface}]}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Image
-            source={require('../assets/artisans/logo-icon.png')}
-            style={styles.logo}
-            accessibilityLabel="Rodwork logo"
-          />
-          <Text
-            style={[
-              styles.wordmark,
-              {color: colors.brandDeepBlue, fontSize: tokens.typography.sizeLg},
-            ]}>
-            Rodwork
-          </Text>
-        </View>
-
-        <View style={styles.heroWrap}>
-          <Image
-            source={heroImage}
-            style={styles.hero}
-            accessibilityLabel="An artisan at work"
-          />
-          <View style={styles.heroOverlay}>
-            <Text
-              style={[
-                styles.heroHeadline,
-                {color: colors.brandWhite, fontSize: tokens.typography.sizeXl},
-              ]}>
-              Find a trusted artisan near you
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.voiceBlock}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Voice search. Tap to use voice."
-            onPress={onVoicePress}
-            style={[
-              styles.micOuter,
-              {
-                borderColor: colors.brandCyan,
-                minHeight: 88,
-                minWidth: 88,
-              },
-            ]}>
-            <View
-              style={[
-                styles.micInner,
-                {backgroundColor: colors.brandDeepBlue},
-              ]}>
-              <Text style={styles.micGlyph} accessible={false}>
-                🎤
-              </Text>
-            </View>
-          </Pressable>
-          <Text
-            style={[
-              styles.voiceLabel,
-              {color: colors.textPrimary, fontSize: tokens.typography.sizeMd},
-            ]}>
-            Tell us what service you need
-          </Text>
-          <Text style={[styles.voiceHint, {color: colors.textSecondary}]}>
-            Try: &apos;I need an electrician near me&apos;
-          </Text>
-        </View>
-
-        <Text style={[styles.fieldLabel, {color: colors.textSecondary}]}>
-          Or type your search
-        </Text>
-        <TextInput
-          ref={inputRef}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="What service do you need?"
-          placeholderTextColor={colors.textSecondary}
-          accessibilityLabel="Search for a service"
-          returnKeyType="search"
-          onSubmitEditing={onSearch}
-          style={[
-            styles.searchInput,
-            {
-              borderColor: colors.border,
-              color: colors.textPrimary,
-              minHeight: tokens.touch.minTouch,
-            },
-          ]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-          onPress={onSearch}
-          style={[
-            styles.searchBtn,
-            {
-              backgroundColor: colors.brandDeepBlue,
-              minHeight: tokens.touch.minTouch,
-            },
-          ]}>
-          <Text style={[styles.searchBtnText, {color: colors.textOnBrand}]}>
-            Search
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            area
-              ? `Searching near ${area.areaLabel}. Change area`
-              : 'Choose your area. Set area'
-          }
-          onPress={() => setPickerOpen(true)}
-          style={[
-            styles.locationRow,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.surfaceMuted,
-              minHeight: tokens.touch.minTouch,
-            },
-          ]}>
-          <Text style={{fontSize: 18}} accessible={false}>
-            📍
-          </Text>
-          <View style={styles.locationTextWrap}>
-            {area ? (
-              <Text style={{color: colors.textPrimary, fontSize: 15}}>
-                Searching near: {area.areaLabel}
-              </Text>
-            ) : (
-              <Text style={{color: colors.textPrimary, fontSize: 15}}>
-                Choose your area
-              </Text>
-            )}
-          </View>
-          <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-            {area ? 'Change' : 'Set area'}
-          </Text>
-        </Pressable>
-
-        <Text
-          style={[
-            styles.sectionTitle,
-            {color: colors.textPrimary, fontSize: tokens.typography.sizeLg},
-          ]}>
-          Browse by category
-        </Text>
-        <View style={styles.grid}>
-          {CATEGORIES.map(cat => (
+    <SafeAreaView
+      style={[styles.root, {backgroundColor: colors.surface}]}
+      edges={['top', 'left', 'right']}
+      testID="screen-DiscoverHome">
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag">
+          <View style={styles.voiceBlock}>
             <Pressable
-              key={cat.key}
               accessibilityRole="button"
-              accessibilityLabel={`${cat.label} category`}
-              onPress={() =>
-                navigation.navigate('Results', {
-                  q: cat.label,
-                  categoryLabel: cat.label,
-                })
-              }
+              accessibilityLabel="Voice search. Tap to use voice."
+              onPress={onVoicePress}
               style={[
-                styles.gridCell,
+                styles.micOuter,
                 {
-                  borderColor: colors.border,
-                  backgroundColor: colors.surfaceMuted,
-                  minHeight: tokens.touch.minTouch + 24,
+                  borderColor: colors.brandCyan,
+                  minHeight: 88,
+                  minWidth: 88,
                 },
               ]}>
-              <Text style={styles.catIcon} accessible={false}>
-                {cat.icon}
-              </Text>
-              <Text
-                style={{
+              <View
+                style={[
+                  styles.micInner,
+                  {backgroundColor: colors.brandDeepBlue},
+                ]}>
+                <Text style={styles.micGlyph} accessible={false}>
+                  🎤
+                </Text>
+              </View>
+            </Pressable>
+            <Text
+              style={[
+                styles.voiceLabel,
+                {
                   color: colors.textPrimary,
-                  fontSize: tokens.typography.sizeSm,
-                  textAlign: 'center',
-                }}>
-                {cat.label}
+                  fontSize: tokens.typography.sizeMd,
+                },
+              ]}>
+              Tell us what service you need
+            </Text>
+            <Text style={[styles.voiceHint, {color: colors.textSecondary}]}>
+              Try: &apos;I need an electrician near me&apos;
+            </Text>
+          </View>
+
+          <Text style={[styles.fieldLabel, {color: colors.textSecondary}]}>
+            Or type your search
+          </Text>
+          <TextInput
+            ref={inputRef}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="What service do you need?"
+            placeholderTextColor={colors.textSecondary}
+            accessibilityLabel="Search for a service"
+            returnKeyType="search"
+            onSubmitEditing={onSearch}
+            style={[
+              styles.searchInput,
+              {
+                borderColor: colors.border,
+                color: colors.textPrimary,
+                minHeight: tokens.touch.minTouch,
+              },
+            ]}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+            onPress={onSearch}
+            style={[
+              styles.searchBtn,
+              {
+                backgroundColor: colors.brandDeepBlue,
+                minHeight: tokens.touch.minTouch,
+              },
+            ]}>
+            <Text style={[styles.searchBtnText, {color: colors.textOnBrand}]}>
+              Search
+            </Text>
+          </Pressable>
+
+          <View
+            style={[
+              styles.locationRow,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceMuted,
+                minHeight: tokens.touch.minTouch,
+              },
+            ]}
+            testID="location-status-row">
+            <Text style={{fontSize: 18}} accessible={false}>
+              📍
+            </Text>
+            <View style={styles.locationTextWrap}>
+              {areaDisplay ? (
+                <Text style={{color: colors.textPrimary, fontSize: 15}}>
+                  Searching near: {areaDisplay}
+                </Text>
+              ) : (
+                <>
+                  <Text style={{color: colors.textPrimary, fontSize: 15}}>
+                    Set your area
+                  </Text>
+                  <Text style={{color: colors.textSecondary, fontSize: 13}}>
+                    Tap Search to use your location, or choose an area.
+                  </Text>
+                </>
+              )}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={areaDisplay ? 'Change area' : 'Set area'}
+              onPress={() => setPickerOpen(true)}
+              hitSlop={8}
+              style={{minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                {areaDisplay ? 'Change' : 'Set area'}
               </Text>
             </Pressable>
-          ))}
-        </View>
+          </View>
 
-        <Text style={[styles.footer, {color: colors.textSecondary}]}>
-          Rodwork helps you find and contact providers directly. We do not
-          book, complete, or pay for jobs.
-        </Text>
-      </ScrollView>
+          <Text
+            style={[
+              styles.sectionTitle,
+              {
+                color: colors.textPrimary,
+                fontSize: tokens.typography.sizeLg,
+              },
+            ]}>
+            Browse by category
+          </Text>
+          <View style={styles.grid}>
+            {CATEGORIES.map(cat => (
+              <Pressable
+                key={cat.key}
+                accessibilityRole="button"
+                accessibilityLabel={`${cat.label} category`}
+                onPress={() => beginSearch(cat.label, cat.label)}
+                style={[
+                  styles.gridCell,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceMuted,
+                    minHeight: tokens.touch.minTouch + 24,
+                  },
+                ]}>
+                <Text style={styles.catIcon} accessible={false}>
+                  {cat.icon}
+                </Text>
+                <Text
+                  style={{
+                    color: colors.textPrimary,
+                    fontSize: tokens.typography.sizeSm,
+                    textAlign: 'center',
+                  }}>
+                  {cat.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={[styles.footer, {color: colors.textSecondary}]}>
+            Rodwork helps you find and contact providers directly. We do not
+            book, complete, or pay for jobs.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <LocationPermissionPrompt
+        visible={promptOpen}
+        onUseLocation={onUseLocationFromPrompt}
+        onChooseArea={onChooseAreaFromPrompt}
+        onClose={() => setPromptOpen(false)}
+      />
 
       <AreaPickerModal
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}
         onSelect={onAreaSelected}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  scroll: {paddingBottom: 40},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  logo: {width: 32, height: 32},
-  wordmark: {fontWeight: '700'},
-  heroWrap: {
-    marginHorizontal: 16,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    overflow: 'hidden',
-  },
-  hero: {
-    width: '100%',
-    height: 200,
-  },
-  heroOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,102,0.35)',
-    justifyContent: 'flex-end',
-    padding: 16,
-  },
-  heroHeadline: {
-    fontWeight: '700',
-  },
+  flex: {flex: 1},
+  scroll: {paddingBottom: 40, paddingTop: 16},
   voiceBlock: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -362,6 +407,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginBottom: 24,
+    paddingVertical: 8,
   },
   locationTextWrap: {flex: 1},
   sectionTitle: {

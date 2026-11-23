@@ -29,6 +29,11 @@ jest.mock('@react-native-async-storage/async-storage', () => {
       removeItem: jest.fn(async key => {
         delete store[key];
       }),
+      multiRemove: jest.fn(async keys => {
+        keys.forEach(key => {
+          delete store[key];
+        });
+      }),
       clear: jest.fn(async () => {
         store = {};
       }),
@@ -45,5 +50,13 @@ jest.mock('@react-native-community/geolocation', () => ({
     stopObserving: jest.fn(),
     requestAuthorization: jest.fn(),
     setRNConfiguration: jest.fn(),
+  },
+}));
+
+jest.mock('react-native-bootsplash', () => ({
+  __esModule: true,
+  default: {
+    hide: jest.fn(async () => {}),
+    isVisible: jest.fn(async () => false),
   },
 }));

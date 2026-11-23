@@ -6,6 +6,9 @@ export type DiscoverStackParamList = {
     q?: string;
     service_category_id?: number;
     categoryLabel?: string;
+    lat?: number;
+    lng?: number;
+    areaLabel?: string;
   };
   ProviderDetail: {
     provider: DiscoveryProvider;

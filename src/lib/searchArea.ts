@@ -1,4 +1,12 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+/**
+ * Compatibility shim over the M8.2 location pipeline.
+ * Prefer importing from ./location for new code.
+ */
+import {
+  loadCachedSearchLocation,
+  setManualLocation,
+  type SearchLocation,
+} from './location';
 
 export const SEARCH_AREA_KEY = 'rodwork.lastSearchArea';
 
@@ -9,25 +17,25 @@ export type SearchArea = {
 };
 
 export async function loadSearchArea(): Promise<SearchArea | null> {
-  try {
-    const raw = await AsyncStorage.getItem(SEARCH_AREA_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as SearchArea;
-    if (
-      typeof parsed?.lat === 'number' &&
-      typeof parsed?.lng === 'number' &&
-      typeof parsed?.areaLabel === 'string'
-    ) {
-      return parsed;
-    }
-    return null;
-  } catch {
+  const loc = await loadCachedSearchLocation();
+  if (!loc) {
     return null;
   }
+  return {
+    lat: loc.lat,
+    lng: loc.lng,
+    areaLabel: loc.areaLabel ?? 'your current location',
+  };
 }
 
 export async function saveSearchArea(area: SearchArea): Promise<void> {
-  await AsyncStorage.setItem(SEARCH_AREA_KEY, JSON.stringify(area));
+  await setManualLocation(area);
+}
+
+export function toSearchArea(loc: SearchLocation): SearchArea {
+  return {
+    lat: loc.lat,
+    lng: loc.lng,
+    areaLabel: loc.areaLabel ?? 'your current location',
+  };
 }

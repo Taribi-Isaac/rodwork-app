@@ -46,7 +46,7 @@ test('DiscoverHomeScreen renders with voice accessibility label', async () => {
   ).toBeTruthy();
 });
 
-test('ResultsScreen renders need-area state', async () => {
+test('ResultsScreen need-area empty state asks to choose area', async () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
@@ -62,18 +62,33 @@ test('ResultsScreen renders need-area state', async () => {
   });
   await ReactTestRenderer.act(async () => {
     await Promise.resolve();
+    await Promise.resolve();
   });
+  expect(tree!.root.findByProps({testID: 'results-need-area'})).toBeTruthy();
   expect(
-    tree!.root.findByProps({accessibilityLabel: 'Set area'}),
+    tree!.root.findByProps({accessibilityLabel: 'Choose area'}),
   ).toBeTruthy();
+  expect(
+    tree!.root.findAllByType(require('react-native').Text).some(
+      node =>
+        String(node.props.children) ===
+        'Please choose an area to see nearby providers',
+    ),
+  ).toBe(true);
 });
 
-test('ResultsScreen empty copy uses q variant', async () => {
+test('ResultsScreen empty copy uses q variant when location set', async () => {
   const AsyncStorage = require('@react-native-async-storage/async-storage')
     .default;
   await AsyncStorage.setItem(
-    'rodwork.lastSearchArea',
-    JSON.stringify({lat: 6.524, lng: 3.379, areaLabel: 'Lagos'}),
+    'rodwork.lastSearchLocation',
+    JSON.stringify({
+      lat: 6.524,
+      lng: 3.379,
+      source: 'manual',
+      areaLabel: 'Lagos',
+      cachedAt: new Date().toISOString(),
+    }),
   );
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
@@ -97,11 +112,51 @@ test('ResultsScreen empty copy uses q variant', async () => {
   await ReactTestRenderer.act(async () => {
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
   });
 
   const copy = tree!.root.findByProps({testID: 'results-empty-copy'});
-  expect(String(copy.props.children)).toContain("No providers found for 'Electrician'");
+  expect(String(copy.props.children)).toContain(
+    "No providers found for 'Electrician'",
+  );
   expect(String(copy.props.children)).toContain('Lagos');
+});
+
+test('DiscoverHome Search with no location opens permission prompt', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage')
+    .default;
+  await AsyncStorage.clear();
+
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(
+      wrap(
+        <DiscoverHomeScreen
+          navigation={nav}
+          route={{key: 'd2', name: 'DiscoverHome', params: undefined} as never}
+        />,
+      ),
+    );
+  });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  const input = tree!.root.findByProps({
+    accessibilityLabel: 'Search for a service',
+  });
+  await ReactTestRenderer.act(() => {
+    input.props.onChangeText('Electrician');
+  });
+  const search = tree!.root.findByProps({accessibilityLabel: 'Search'});
+  await ReactTestRenderer.act(() => {
+    search.props.onPress();
+  });
+  expect(
+    tree!.root.findByProps({testID: 'location-permission-prompt'}).props
+      .visible,
+  ).toBe(true);
 });
 
 test('ProviderDetailScreen renders Login to call without preview gate', async () => {

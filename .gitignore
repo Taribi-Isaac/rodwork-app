@@ -86,3 +86,5 @@ ios/Pods/
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+.watchman-cookie-*

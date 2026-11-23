@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
-  PermissionsAndroid,
   Platform,
   Pressable,
   StyleSheet,
@@ -9,9 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Geolocation from '@react-native-community/geolocation';
 import {useTheme} from '../theme/ThemeProvider';
 import {lookupNigerianCity} from '../data/nigerianCities';
+import {
+  getCurrentLocation,
+  requestLocationPermission,
+} from '../lib/location';
 import type {SearchArea} from '../lib/searchArea';
 
 type Props = {
@@ -19,20 +22,6 @@ type Props = {
   onClose: () => void;
   onSelect: (area: SearchArea) => void;
 };
-
-async function requestAndroidLocationPermission(): Promise<boolean> {
-  const result = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-    {
-      title: 'Location permission',
-      message:
-        'Rodwork uses your location to show providers near you. You can type an area instead.',
-      buttonPositive: 'Allow',
-      buttonNegative: 'Not now',
-    },
-  );
-  return result === PermissionsAndroid.RESULTS.GRANTED;
-}
 
 export function AreaPickerModal({visible, onClose, onSelect}: Props) {
   const {colors, tokens} = useTheme();
@@ -68,31 +57,25 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
     setPermissionDenied(false);
     setUnrecognisedArea(false);
     try {
-      if (Platform.OS === 'android') {
-        const granted = await requestAndroidLocationPermission();
-        if (!granted) {
-          setPermissionDenied(true);
-          setBusy(false);
-          return;
-        }
+      const permission = await requestLocationPermission();
+      if (permission !== 'granted') {
+        setPermissionDenied(true);
+        setBusy(false);
+        return;
       }
-
-      Geolocation.getCurrentPosition(
-        position => {
-          onSelect({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            areaLabel: 'Current location',
-          });
-          setBusy(false);
-          setAreaText('');
-        },
-        () => {
-          setPermissionDenied(true);
-          setBusy(false);
-        },
-        {enableHighAccuracy: false, timeout: 15000, maximumAge: 60000},
-      );
+      const coords = await getCurrentLocation();
+      if (!coords) {
+        setPermissionDenied(true);
+        setBusy(false);
+        return;
+      }
+      onSelect({
+        lat: coords.lat,
+        lng: coords.lng,
+        areaLabel: 'your current location',
+      });
+      setBusy(false);
+      setAreaText('');
     } catch {
       setPermissionDenied(true);
       setBusy(false);
@@ -105,7 +88,9 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
       animationType="slide"
       transparent
       onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View
           style={[
             styles.sheet,
@@ -193,7 +178,7 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
             </Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

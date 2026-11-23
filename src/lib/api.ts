@@ -158,7 +158,27 @@ export type DiscoverProvidersParams = {
   service_category_id?: number;
   q?: string;
   named_area?: string;
+  /** Optional location source for __DEV__ logging only (PO Decision 5). */
+  location_source?: 'gps' | 'manual' | 'cached';
 };
+
+/** @internal Exported for unit tests. */
+export function logDiscoveryDevRequest(
+  path: string,
+  params: DiscoverProvidersParams,
+  isDev: boolean = typeof __DEV__ !== 'undefined' ? __DEV__ : false,
+): void {
+  if (!isDev) {
+    return;
+  }
+  console.warn('[api.dev]', {
+    endpoint: path.split('?')[0],
+    lat: Number(params.lat.toFixed(2)),
+    lng: Number(params.lng.toFixed(2)),
+    q: params.q ?? null,
+    source: params.location_source ?? null,
+  });
+}
 
 export async function discoverProviders(
   params: DiscoverProvidersParams,
@@ -177,9 +197,9 @@ export async function discoverProviders(
   if (params.named_area) {
     query.set('named_area', params.named_area);
   }
-  return apiRequest<DiscoveryResponse>(
-    `/api/discovery/providers?${query.toString()}`,
-  );
+  const path = `/api/discovery/providers?${query.toString()}`;
+  logDiscoveryDevRequest(path, params);
+  return apiRequest<DiscoveryResponse>(path);
 }
 
 export function formatDistanceKm(km: number | null | undefined): string {
