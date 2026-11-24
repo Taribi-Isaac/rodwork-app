@@ -385,21 +385,28 @@ export async function verifyOtp(
       body && typeof body === 'object'
         ? String((body as {code?: unknown}).code ?? '')
         : '';
-    if (codeName === 'otp_attempts_exhausted') {
-      throw new ApiAuthError(
-        'Too many incorrect attempts. Please request a new code.',
-        0,
-      );
-    }
     const attemptsRaw =
       body && typeof body === 'object'
         ? (body as {attempts_remaining?: unknown}).attempts_remaining
         : undefined;
     const attemptsRemaining =
       typeof attemptsRaw === 'number' ? attemptsRaw : undefined;
+
+    if (
+      codeName === 'otp_attempts_exceeded' ||
+      codeName === 'otp_attempts_exhausted' ||
+      attemptsRemaining === 0
+    ) {
+      throw new ApiAuthError(
+        'Too many incorrect attempts. Please request a new code.',
+        0,
+        codeName || 'otp_attempts_exceeded',
+      );
+    }
     throw new ApiAuthError(
       'That code is incorrect. Please try again.',
       attemptsRemaining,
+      codeName || 'otp_invalid',
     );
   }
 
@@ -429,4 +436,246 @@ export async function verifyOtp(
       account_status: String(data.user.account_status ?? 'active'),
     },
   };
+}
+
+export type AuthorizeAllowResponse = {
+  decision: 'allow';
+  authorisation_token: string;
+  expires_at: string;
+  provider: {
+    id: number;
+    display_name: string | null;
+    phone_masked: string;
+  };
+};
+
+export type AuthorizeDenyResponse = {
+  decision: 'deny';
+  provider_unavailable_label: string;
+  reason_code: string;
+};
+
+export type AuthorizeCallResponse =
+  | AuthorizeAllowResponse
+  | AuthorizeDenyResponse;
+
+export type HandoffResponse = {
+  tel_uri: string;
+  dialler_handoff_state: string;
+  handoff_token: string;
+};
+
+function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`;
+  }
+  return headers;
+}
+
+export async function initiateContact(
+  providerId: number,
+): Promise<{contact_reference_id: number}> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/contacts/initiate`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({provider_id: providerId}),
+    });
+  } catch {
+    throw new ApiNetworkError(
+      "Couldn't start the call. Check your internet and try again.",
+    );
+  }
+  const body = await readJsonBody(response);
+  if (response.status === 401) {
+    throw new ApiAuthError(
+      'Your session expired. Please log in again.',
+      undefined,
+      'unauthenticated',
+    );
+  }
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      "Couldn't start the call. Check your internet and try again.",
+    );
+  }
+  const id = (body as {contact_reference_id?: unknown})?.contact_reference_id;
+  if (typeof id !== 'number') {
+    throw new ApiNetworkError(
+      "Couldn't start the call. Check your internet and try again.",
+    );
+  }
+  return {contact_reference_id: id};
+}
+
+export async function authorizeCall(
+  providerId: number,
+  lat: number,
+  lng: number,
+  contactReferenceId: number | null,
+  idempotencyKey: string,
+): Promise<AuthorizeCallResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/calls/authorize`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        provider_id: providerId,
+        customer_lat: lat,
+        customer_lng: lng,
+        contact_reference_id: contactReferenceId,
+        client_idempotency_key: idempotencyKey,
+      }),
+    });
+  } catch {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+
+  const body = await readJsonBody(response);
+
+  if (response.status === 429) {
+    throw new ApiRateLimitError(parseRetryAfter(response));
+  }
+  if (response.status === 401) {
+    throw new ApiAuthError(
+      'Your session expired. Please log in again.',
+      undefined,
+      'unauthenticated',
+    );
+  }
+  if (response.status === 422) {
+    const codeName =
+      body && typeof body === 'object'
+        ? String((body as {code?: unknown}).code ?? '')
+        : '';
+    if (codeName === 'location_required') {
+      throw new ApiValidationError(
+        'We need your location to check which providers serve your area.',
+        'location_required',
+      );
+    }
+    throw new ApiValidationError(
+      envelopeMessage(
+        body,
+        "Couldn't authorize this call. Please try again.",
+      ),
+      codeName || 'validation_error',
+    );
+  }
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+
+  const data = body as Partial<AuthorizeCallResponse> | null;
+  if (!data || (data.decision !== 'allow' && data.decision !== 'deny')) {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+  return data as AuthorizeCallResponse;
+}
+
+export async function handoffCall(
+  authToken: string,
+): Promise<HandoffResponse> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/api/calls/${encodeURIComponent(authToken)}/handoff`,
+      {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({}),
+      },
+    );
+  } catch {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+
+  const body = await readJsonBody(response);
+
+  if (response.status === 401 || response.status === 403) {
+    throw new ApiAuthError(
+      'Your session expired. Please log in again.',
+      undefined,
+      'unauthenticated',
+    );
+  }
+  if (response.status === 422) {
+    const codeName =
+      body && typeof body === 'object'
+        ? String((body as {code?: unknown}).code ?? '')
+        : '';
+    if (codeName === 'token_expired' || codeName === 'token_consumed') {
+      throw new ApiAuthError(
+        'Call session expired. Please try again.',
+        undefined,
+        'token_expired',
+      );
+    }
+    throw new ApiAuthError(
+      envelopeMessage(body, 'Call session expired. Please try again.'),
+      undefined,
+      codeName || 'auth_error',
+    );
+  }
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+
+  const data = body as Partial<HandoffResponse> | null;
+  if (!data || typeof data.tel_uri !== 'string' || typeof data.handoff_token !== 'string') {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+  return {
+    tel_uri: data.tel_uri,
+    dialler_handoff_state: String(data.dialler_handoff_state ?? 'attempted'),
+    handoff_token: data.handoff_token,
+  };
+}
+
+export type HandoffOutcome =
+  | 'user_confirmed_call'
+  | 'user_cancelled'
+  | 'os_unavailable'
+  | 'unknown';
+
+/** Fire-and-forget outcome report. Never blocks UI; never logs tokens. */
+export function reportHandoffOutcome(
+  handoffToken: string,
+  outcome: HandoffOutcome,
+): void {
+  fetch(`${API_BASE_URL}/api/calls/handoff-outcome`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      handoff_token: handoffToken,
+      outcome,
+    }),
+  }).catch(() => {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.warn('[api.dev] handoff-outcome failed');
+    }
+  });
+}
+
+export function makeIdempotencyKey(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${Date.now()}_${rand}`;
 }

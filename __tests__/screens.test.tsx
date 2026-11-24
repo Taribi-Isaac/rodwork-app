@@ -224,7 +224,7 @@ test('ProviderDetailScreen renders Login to call without preview gate', async ()
   ).toThrow();
 });
 
-test('CallGateScreen renders disabled Start Call', async () => {
+test('CallGateScreen renders Call Now control', async () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
@@ -242,12 +242,12 @@ test('CallGateScreen renders disabled Start Call', async () => {
       ),
     );
   });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
   expect(tree!.root.findByProps({testID: 'screen-CallGate'})).toBeTruthy();
-  expect(
-    tree!.root.findByProps({
-      accessibilityLabel: 'Start call. Available after phone verification',
-    }),
-  ).toBeTruthy();
+  expect(tree!.root.findByProps({testID: 'callgate-call-now'})).toBeTruthy();
 });
 
 test('RecentContactsScreen renders', async () => {

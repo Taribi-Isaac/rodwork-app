@@ -20,23 +20,105 @@ import {
   verifyOtp,
 } from '../../lib/api';
 import {maskPhone} from '../../lib/phone';
-import type {AuthStackParamList} from '../../navigation/types';
+import type {AuthReturnTo, AuthStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'LoginOtp'>;
 
-const MAX_CLIENT_ATTEMPTS = 5;
+function leaveAfterLogin(
+  navigation: Props['navigation'],
+  returnTo?: AuthReturnTo,
+) {
+  if (returnTo?.type === 'account') {
+    navigation.getParent()?.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Main',
+            state: {
+              routes: [
+                {name: 'Discover'},
+                {name: 'RecentContacts'},
+                {name: 'Account'},
+              ],
+              index: 2,
+            },
+          },
+        ],
+      }),
+    );
+    return;
+  }
+
+  if (returnTo?.type === 'provider') {
+    navigation.getParent()?.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Main',
+            state: {
+              routes: [
+                {
+                  name: 'Discover',
+                  state: {
+                    routes: [
+                      {name: 'DiscoverHome'},
+                      {
+                        name: 'ProviderDetail',
+                        params: {provider: returnTo.provider},
+                      },
+                    ],
+                    index: 1,
+                  },
+                },
+                {name: 'RecentContacts'},
+                {name: 'Account'},
+              ],
+              index: 0,
+            },
+          },
+        ],
+      }),
+    );
+    return;
+  }
+
+  navigation.getParent()?.dispatch(
+    CommonActions.reset({
+      index: 0,
+      routes: [
+        {
+          name: 'Main',
+          state: {
+            routes: [
+              {
+                name: 'Discover',
+                state: {routes: [{name: 'DiscoverHome'}]},
+              },
+              {name: 'RecentContacts'},
+              {name: 'Account'},
+            ],
+            index: 0,
+          },
+        },
+      ],
+    }),
+  );
+}
 
 export function LoginOtpScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {login} = useAuth();
   const phone = route.params.phone;
+  const returnTo = route.params.returnTo;
   const inputRef = useRef<TextInput>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [toastVisible, setToastVisible] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 250);
@@ -53,31 +135,6 @@ export function LoginOtpScreen({navigation, route}: Props) {
     return () => clearInterval(id);
   }, [resendCooldown]);
 
-  const finishAndLeave = () => {
-    // Clear auth stack so back does not return to OTP; land on Discover.
-    navigation.getParent()?.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [
-          {
-            name: 'Main',
-            state: {
-              routes: [
-                {
-                  name: 'Discover',
-                  state: {routes: [{name: 'DiscoverHome'}]},
-                },
-                {name: 'RecentContacts'},
-                {name: 'Account'},
-              ],
-              index: 0,
-            },
-          },
-        ],
-      }),
-    );
-  };
-
   const onVerify = async () => {
     if (code.trim().length !== 6 || loading) {
       return;
@@ -87,31 +144,32 @@ export function LoginOtpScreen({navigation, route}: Props) {
     try {
       const result = await verifyOtp(phone, code.trim());
       await login(result.user.phone, result.user.id, result.token);
-      finishAndLeave();
+      setToastVisible(true);
+      setTimeout(() => {
+        setToastVisible(false);
+        leaveAfterLogin(navigation, returnTo);
+      }, 1500);
     } catch (err) {
       if (err instanceof ApiAuthError) {
-        const nextFails = failedAttempts + 1;
-        setFailedAttempts(nextFails);
-        if (
-          err.attemptsRemaining === 0 ||
-          nextFails >= MAX_CLIENT_ATTEMPTS ||
-          err.message.includes('Too many incorrect')
-        ) {
+        if (err.attemptsRemaining === 0) {
           setError(
-            'Too many incorrect attempts. Please request a new code.',
+            'Too many incorrect attempts. Request a new code.',
           );
           setCode('');
           setTimeout(() => {
             navigation.navigate('LoginPhone', {
               initialPhone: phone.replace(/^\+\d{1,3}/, ''),
+              returnTo,
             });
           }, 800);
-        } else {
-          const left =
-            err.attemptsRemaining ?? MAX_CLIENT_ATTEMPTS - nextFails;
+        } else if (typeof err.attemptsRemaining === 'number') {
           setError(
-            `That code is incorrect. ${left} attempts left. Check the SMS and try again.`,
+            `That code is incorrect. ${err.attemptsRemaining} attempts left.`,
           );
+          setCode('');
+          inputRef.current?.focus();
+        } else {
+          setError('That code is incorrect. Please try again.');
           setCode('');
           inputRef.current?.focus();
         }
@@ -139,7 +197,6 @@ export function LoginOtpScreen({navigation, route}: Props) {
     try {
       await requestOtp(phone);
       setResendCooldown(60);
-      setFailedAttempts(0);
       inputRef.current?.focus();
     } catch (err) {
       if (err instanceof ApiRateLimitError) {
@@ -282,6 +339,16 @@ export function LoginOtpScreen({navigation, route}: Props) {
           </Text>
         </Pressable>
       </ScrollView>
+
+      {toastVisible ? (
+        <View
+          style={[styles.toast, {backgroundColor: colors.brandDeepBlue}]}
+          testID="login-success-toast">
+          <Text style={{color: colors.textOnBrand, fontWeight: '600'}}>
+            Phone verified — you&apos;re logged in
+          </Text>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -310,5 +377,15 @@ const styles = StyleSheet.create({
     marginTop: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  toast: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 32,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
   },
 });

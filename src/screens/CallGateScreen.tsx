@@ -1,90 +1,525 @@
-import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+  ActivityIndicator,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {useTheme} from '../theme/ThemeProvider';
+import {AreaPickerModal} from '../components/AreaPickerModal';
+import {useAuth} from '../contexts/AuthContext';
+import {
+  ApiAuthError,
+  ApiNetworkError,
+  ApiRateLimitError,
+  ApiValidationError,
+  authorizeCall,
+  formatDistanceKm,
+  handoffCall,
+  initiateContact,
+  makeIdempotencyKey,
+  reportHandoffOutcome,
+} from '../lib/api';
+import {
+  cacheGpsLocation,
+  getCurrentLocation,
+  loadCachedSearchLocation,
+  requestLocationPermission,
+  setManualLocation,
+  type SearchLocation,
+} from '../lib/location';
 import type {DiscoverStackParamList} from '../navigation/types';
+import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'CallGate'>;
 
+type GatePhase =
+  | 'ready'
+  | 'checking'
+  | 'need_location'
+  | 'deny'
+  | 'error';
+
 /**
- * M8 stub — navigation reachable; call authorisation lands in M9+.
- *
- * Future contract (M9+):
- * 1. POST /api/calls/authorize with { provider_id, contact_reference_id,
- *    client_idempotency_key, customer_lat, customer_lng }
- * 2. On allow → POST /api/calls/{authToken}/handoff → tel: URI → Linking.openURL
- * 3. On deny → show provider_unavailable_label (plain language)
- * 4. On 422 location_required → reopen AreaPicker
- * 5. On network error → retry with plain-language message
- * Never log full phone numbers or tokens.
+ * Functional CallGate (M9c):
+ * authorize → handoff → Linking.openURL(tel_uri) only after both succeed.
+ * Never log tokens, phones, or tel_uri.
  */
 export function CallGateScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
-  const {providerName} = route.params;
+  const {isAuthenticated} = useAuth();
+  const {
+    providerId,
+    providerName,
+    approximate_distance_km,
+    availability_label,
+    contact_reference_id: initialContactId,
+  } = route.params;
+
+  const [location, setLocation] = useState<SearchLocation | null>(null);
+  const [phase, setPhase] = useState<GatePhase>('ready');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [denyLabel, setDenyLabel] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [contactId, setContactId] = useState<number | null>(
+    initialContactId ?? null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCachedSearchLocation().then(loc => {
+      if (cancelled) {
+        return;
+      }
+      if (loc) {
+        setLocation(loc);
+        setPhase('ready');
+      } else {
+        setPhase('need_location');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const goAuth = () => {
+    navigation.getParent()?.getParent()?.navigate('Auth', {
+      screen: 'LoginPhone',
+      params: {returnTo: {type: 'discover'}},
+    });
+  };
+
+  const onUseGps = async () => {
+    setErrorMessage(null);
+    const permission = await requestLocationPermission();
+    if (permission !== 'granted') {
+      setErrorMessage(
+        "Location permission was denied. Choose an area instead, or enable location in settings.",
+      );
+      setPickerOpen(true);
+      return;
+    }
+    const coords = await getCurrentLocation();
+    if (!coords) {
+      setErrorMessage(
+        "We couldn't get your location. Choose an area instead.",
+      );
+      setPickerOpen(true);
+      return;
+    }
+    const loc = await cacheGpsLocation(coords);
+    setLocation(loc);
+    setPhase('ready');
+  };
+
+  const onAreaSelected = async (selected: {
+    lat: number;
+    lng: number;
+    areaLabel: string;
+  }) => {
+    await setManualLocation(selected);
+    setLocation({
+      lat: selected.lat,
+      lng: selected.lng,
+      source: 'manual',
+      areaLabel: selected.areaLabel,
+    });
+    setPickerOpen(false);
+    setPhase('ready');
+    setErrorMessage(null);
+  };
+
+  const runCall = useCallback(async () => {
+    if (!isAuthenticated) {
+      goAuth();
+      return;
+    }
+    if (!location) {
+      setPhase('need_location');
+      setErrorMessage(
+        'We need your area to check availability. Set your location first.',
+      );
+      return;
+    }
+
+    setPhase('checking');
+    setErrorMessage(null);
+    setDenyLabel(null);
+
+    try {
+      let contactReferenceId = contactId;
+      if (contactReferenceId == null) {
+        const created = await initiateContact(providerId);
+        contactReferenceId = created.contact_reference_id;
+        setContactId(contactReferenceId);
+      }
+
+      const auth = await authorizeCall(
+        providerId,
+        location.lat,
+        location.lng,
+        contactReferenceId,
+        makeIdempotencyKey(),
+      );
+
+      if (auth.decision === 'deny') {
+        setDenyLabel(
+          auth.provider_unavailable_label || 'Provider unavailable',
+        );
+        setPhase('deny');
+        return;
+      }
+
+      const handoff = await handoffCall(auth.authorisation_token);
+      const canOpen = await Linking.canOpenURL(handoff.tel_uri);
+      if (!canOpen) {
+        reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
+        setErrorMessage(
+          "Your phone couldn't open the dialler. Try again or call from your phone app.",
+        );
+        setPhase('error');
+        return;
+      }
+      await Linking.openURL(handoff.tel_uri);
+      reportHandoffOutcome(handoff.handoff_token, 'user_confirmed_call');
+      navigation.popToTop();
+    } catch (err) {
+      if (err instanceof ApiValidationError && err.code === 'location_required') {
+        setPhase('need_location');
+        setErrorMessage(err.message);
+        return;
+      }
+      if (err instanceof ApiRateLimitError) {
+        setErrorMessage(
+          `You're calling too fast. Please wait ${err.retryAfter} seconds.`,
+        );
+        setPhase('error');
+        return;
+      }
+      if (err instanceof ApiAuthError) {
+        if (err.code === 'token_expired') {
+          setErrorMessage('Call session expired. Please try again.');
+          setPhase('error');
+          return;
+        }
+        if (err.code === 'unauthenticated') {
+          goAuth();
+          return;
+        }
+        setErrorMessage(err.message);
+        setPhase('error');
+        return;
+      }
+      if (err instanceof ApiNetworkError) {
+        setErrorMessage(err.message);
+        setPhase('error');
+        return;
+      }
+      setErrorMessage("Couldn't connect. Check your internet and try again.");
+      setPhase('error');
+    }
+  }, [
+    contactId,
+    isAuthenticated,
+    location,
+    navigation,
+    providerId,
+  ]);
+
+  const callEnabled = Boolean(location) && phase !== 'checking';
 
   return (
-    <View
+    <SafeAreaView
       style={[styles.root, {backgroundColor: colors.surface}]}
+      edges={['left', 'right', 'bottom']}
       testID="screen-CallGate">
-      <Text
-        style={[
-          styles.title,
-          {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-        ]}>
-        Ready to call {providerName}?
-      </Text>
-      <Text style={[styles.body, {color: colors.textSecondary}]}>
-        After phone verification, Rodwork will check this provider is available
-        for your area, then open your phone dialler. We do not book or complete
-        the job for you.
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Start call. Available after phone verification"
-        accessibilityState={{disabled: true}}
-        disabled
-        style={[
-          styles.startBtn,
-          {
-            backgroundColor: colors.border,
-            minHeight: tokens.touch.minTouch,
-          },
-        ]}>
-        <Text style={{color: colors.textSecondary, fontWeight: '700'}}>
-          Start Call
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled">
+        {phase === 'need_location' || !location ? (
+          <View
+            style={[
+              styles.banner,
+              {backgroundColor: colors.surfaceMuted, borderColor: colors.border},
+            ]}
+            testID="callgate-need-location">
+            <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
+              We need your area to check availability.
+            </Text>
+            <View style={styles.bannerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use current location"
+                onPress={onUseGps}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  Use current location
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Choose area"
+                onPress={() => setPickerOpen(true)}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  Choose area
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        <View
+          style={[
+            styles.card,
+            {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
+          ]}
+          testID="callgate-provider-card">
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontSize: tokens.typography.sizeLg,
+              fontWeight: '700',
+            }}>
+            {providerName}
+          </Text>
+          <Text style={{color: colors.textSecondary, marginTop: 4}}>
+            {formatDistanceKm(approximate_distance_km ?? null)}
+          </Text>
+          <Text style={{color: colors.textPrimary, marginTop: 4}}>
+            {availability_label ?? 'Available'}
+          </Text>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Call Now"
+          accessibilityState={{disabled: !callEnabled}}
+          disabled={!callEnabled}
+          onPress={runCall}
+          style={[
+            styles.callBtn,
+            {
+              backgroundColor: callEnabled
+                ? colors.brandDeepBlue
+                : colors.border,
+              minHeight: 56,
+              opacity: callEnabled ? 1 : 0.6,
+            },
+          ]}
+          testID="callgate-call-now">
+          {phase === 'checking' ? (
+            <ActivityIndicator color={colors.textOnBrand} />
+          ) : (
+            <Text
+              style={{
+                color: callEnabled ? colors.textOnBrand : colors.textSecondary,
+                fontWeight: '700',
+                fontSize: 18,
+              }}>
+              {phase === 'checking' ? 'Checking availability…' : 'Call Now'}
+            </Text>
+          )}
+        </Pressable>
+
+        {phase === 'checking' ? (
+          <Text
+            style={{
+              color: colors.textSecondary,
+              textAlign: 'center',
+              marginTop: 12,
+            }}
+            testID="callgate-checking">
+            Checking availability…
+          </Text>
+        ) : null}
+
+        <Text style={[styles.explain, {color: colors.textSecondary}]}>
+          You&apos;ll be connected directly with the provider. Rodwork does not
+          manage bookings, payments, or jobs.
         </Text>
-      </Pressable>
-      <Text style={[styles.note, {color: colors.textSecondary}]}>
-        Available after phone verification — coming in the next update.
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={() => navigation.goBack()}
-        style={[styles.back, {minHeight: tokens.touch.minTouch}]}>
-        <Text style={{color: colors.brandDeepBlue}}>Back</Text>
-      </Pressable>
-    </View>
+
+        {errorMessage ? (
+          <View style={{marginTop: 16}} testID="callgate-error">
+            <Text style={{color: colors.danger, marginBottom: 8}}>
+              {errorMessage}
+            </Text>
+            {errorMessage.includes('location') ||
+            errorMessage.includes('area') ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Set your area"
+                onPress={() => setPickerOpen(true)}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  Set your area
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry"
+                onPress={runCall}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  Retry
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Not now"
+          onPress={() => navigation.goBack()}
+          style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
+          <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+            Not now
+          </Text>
+        </Pressable>
+      </ScrollView>
+
+      <Modal
+        visible={phase === 'deny'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhase('ready')}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[styles.modalCard, {backgroundColor: colors.surface}]}
+            testID="callgate-deny-modal">
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '700',
+                fontSize: 18,
+                marginBottom: 8,
+              }}>
+              Provider unavailable
+            </Text>
+            <Text style={{color: colors.textSecondary, marginBottom: 16}}>
+              {denyLabel}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Try Again"
+              onPress={() => {
+                setPhase('ready');
+                runCall();
+              }}
+              style={[
+                styles.callBtn,
+                {
+                  backgroundColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
+                  marginBottom: 8,
+                },
+              ]}>
+              <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                Try Again
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go Back"
+              onPress={() => navigation.goBack()}
+              style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
+              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                Go Back
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <AreaPickerModal
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={onAreaSelected}
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, padding: 24},
-  title: {fontWeight: '700', marginBottom: 12},
-  body: {fontSize: 15, lineHeight: 22, marginBottom: 24},
-  startBtn: {
+  root: {flex: 1},
+  scroll: {padding: 24, paddingBottom: 40},
+  banner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    gap: 8,
+  },
+  bannerActions: {gap: 8},
+  card: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 24,
+  },
+  callBtn: {
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  note: {
-    marginTop: 12,
+  explain: {
+    marginTop: 16,
     fontSize: 14,
+    lineHeight: 20,
     textAlign: 'center',
   },
-  back: {
-    marginTop: 24,
+  secondaryBtn: {
+    borderWidth: 1,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  notNow: {
+    marginTop: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 16,
+    padding: 20,
   },
 });

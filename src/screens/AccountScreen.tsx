@@ -12,8 +12,10 @@ export function AccountScreen() {
 
   const onLogin = () => {
     // Account lives in tabs; Auth is a sibling modal on the root stack.
-    // @ts-expect-error root stack route
-    navigation.getParent()?.navigate('Auth', {screen: 'LoginPhone'});
+    navigation.getParent()?.navigate('Auth' as never, {
+      screen: 'LoginPhone',
+      params: {returnTo: {type: 'account'}},
+    } as never);
   };
 
   return (

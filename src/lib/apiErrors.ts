@@ -22,8 +22,11 @@ export class ApiRateLimitError extends ApiError {
 }
 
 export class ApiValidationError extends ApiError {
-  constructor(message: string) {
-    super(message, 'validation_error');
+  constructor(
+    message: string,
+    code: string = 'validation_error',
+  ) {
+    super(message, code);
     this.name = 'ApiValidationError';
   }
 }
@@ -31,8 +34,12 @@ export class ApiValidationError extends ApiError {
 export class ApiAuthError extends ApiError {
   readonly attemptsRemaining?: number;
 
-  constructor(message: string, attemptsRemaining?: number) {
-    super(message, 'auth_error');
+  constructor(
+    message: string,
+    attemptsRemaining?: number,
+    code: string = 'auth_error',
+  ) {
+    super(message, code);
     this.name = 'ApiAuthError';
     this.attemptsRemaining = attemptsRemaining;
   }

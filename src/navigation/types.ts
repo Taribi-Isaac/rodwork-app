@@ -1,5 +1,10 @@
 import type {DiscoveryProvider} from '../lib/api';
 
+export type AuthReturnTo =
+  | {type: 'account'}
+  | {type: 'provider'; provider: DiscoveryProvider}
+  | {type: 'discover'};
+
 export type DiscoverStackParamList = {
   DiscoverHome: undefined;
   Results: {
@@ -14,14 +19,19 @@ export type DiscoverStackParamList = {
     provider: DiscoveryProvider;
   };
   CallGate: {
-    providerName: string;
     providerId: number;
+    providerName: string;
+    approximate_distance_km?: number | null;
+    availability_label?: string;
+    contact_reference_id?: number;
   };
 };
 
 export type AuthStackParamList = {
-  LoginPhone: {initialPhone?: string} | undefined;
-  LoginOtp: {phone: string};
+  LoginPhone:
+    | {initialPhone?: string; returnTo?: AuthReturnTo}
+    | undefined;
+  LoginOtp: {phone: string; returnTo?: AuthReturnTo};
 };
 
 export type RootTabParamList = {
@@ -32,5 +42,10 @@ export type RootTabParamList = {
 
 export type RootStackParamList = {
   Main: undefined;
-  Auth: undefined | {screen?: keyof AuthStackParamList; params?: object};
+  Auth:
+    | undefined
+    | {
+        screen?: keyof AuthStackParamList;
+        params?: AuthStackParamList[keyof AuthStackParamList];
+      };
 };

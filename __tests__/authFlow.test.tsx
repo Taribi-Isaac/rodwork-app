@@ -125,6 +125,7 @@ test('LoginPhoneScreen navigates to OTP on success', async () => {
 });
 
 test('LoginOtpScreen verify button requires 6 digits (no auto-verify)', async () => {
+  jest.useFakeTimers();
   (verifyOtp as jest.Mock).mockResolvedValue({
     token: 'tok',
     user: {id: 1, phone: '+2348012345678', account_status: 'active'},
@@ -161,6 +162,16 @@ test('LoginOtpScreen verify button requires 6 digits (no auto-verify)', async ()
   });
   await flush();
   expect(verifyOtp).toHaveBeenCalledWith('+2348012345678', '123456');
+  expect(
+    tree!.root.findByProps({testID: 'login-success-toast'}),
+  ).toBeTruthy();
+  await ReactTestRenderer.act(() => {
+    jest.advanceTimersByTime(1500);
+  });
+  await ReactTestRenderer.act(() => {
+    tree!.unmount();
+  });
+  jest.useRealTimers();
 });
 
 test('LoginOtpScreen shows rate-limit message', async () => {
@@ -347,7 +358,15 @@ test('ProviderDetail not authenticated navigates to auth stack', async () => {
   await ReactTestRenderer.act(() => {
     tree!.root.findByProps({accessibilityLabel: 'Login to call'}).props.onPress();
   });
-  expect(rootNavigate).toHaveBeenCalledWith('Auth', {screen: 'LoginPhone'});
+  expect(rootNavigate).toHaveBeenCalledWith(
+    'Auth',
+    expect.objectContaining({
+      screen: 'LoginPhone',
+      params: expect.objectContaining({
+        returnTo: expect.objectContaining({type: 'provider'}),
+      }),
+    }),
+  );
 });
 
 test('ProviderDetail authenticated navigates to CallGate', async () => {
@@ -388,10 +407,14 @@ test('ProviderDetail authenticated navigates to CallGate', async () => {
   await ReactTestRenderer.act(() => {
     tree!.root.findByProps({accessibilityLabel: 'Call provider'}).props.onPress();
   });
-  expect(nav.navigate).toHaveBeenCalledWith('CallGate', {
-    providerName: 'Ada Fixes',
-    providerId: 1,
-  });
+  expect(nav.navigate).toHaveBeenCalledWith(
+    'CallGate',
+    expect.objectContaining({
+      providerName: 'Ada Fixes',
+      providerId: 1,
+      availability_label: 'Available',
+    }),
+  );
 });
 
 test('Account tab conditional rendering', async () => {

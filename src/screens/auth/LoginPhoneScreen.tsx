@@ -47,7 +47,10 @@ export function LoginPhoneScreen({navigation, route}: Props) {
     setLoading(true);
     try {
       await requestOtp(full);
-      navigation.navigate('LoginOtp', {phone: full});
+      navigation.navigate('LoginOtp', {
+        phone: full,
+        returnTo: route.params?.returnTo,
+      });
     } catch (err) {
       if (err instanceof ApiRateLimitError) {
         setError(

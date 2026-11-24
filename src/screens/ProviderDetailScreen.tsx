@@ -35,6 +35,8 @@ export function ProviderDetailScreen({navigation, route}: Props) {
       navigation.navigate('CallGate', {
         providerName: provider.display_name ?? 'Provider',
         providerId: provider.provider_id,
+        approximate_distance_km: provider.approximate_distance_km,
+        availability_label: provider.availability_label,
       });
       return;
     }
@@ -42,6 +44,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
     // user must tap Call again (no auto-dial).
     navigation.getParent()?.getParent()?.navigate('Auth', {
       screen: 'LoginPhone',
+      params: {returnTo: {type: 'provider', provider}},
     });
   };
 
