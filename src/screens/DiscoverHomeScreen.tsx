@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -32,8 +31,6 @@ import {
 } from '../lib/location';
 import type {DiscoverStackParamList} from '../navigation/types';
 
-const HERO_IMAGE = require('../assets/artisans/female-artisan-on-vest.jpg');
-
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'DiscoverHome'>;
 
 type PendingSearch = {
@@ -56,7 +53,6 @@ export function DiscoverHomeScreen({navigation}: Props) {
   const [location, setLocation] = useState<SearchLocation | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
-  const [heroFailed, setHeroFailed] = useState(false);
   const [pendingSearch, setPendingSearch] = useState<PendingSearch | null>(
     null,
   );
@@ -195,29 +191,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
-          {heroFailed ? (
-            <View
-              style={[
-                styles.hero,
-                {backgroundColor: colors.brandDeepBlue},
-              ]}
-              testID="discover-hero-fallback">
-              <Text style={styles.heroBrand}>Rodwork</Text>
-            </View>
-          ) : (
-            <ImageBackground
-              source={HERO_IMAGE}
-              style={styles.hero}
-              imageStyle={styles.heroImage}
-              resizeMode="cover"
-              onError={() => setHeroFailed(true)}
-              testID="discover-hero">
-              <View style={styles.heroScrim}>
-                <Text style={styles.heroBrand}>Rodwork</Text>
-              </View>
-            </ImageBackground>
-          )}
-
+          {/* Voice-first: mic is the top interactive anchor (M8.2 / M10 fix). */}
           <View style={styles.voiceBlock}>
             <Pressable
               accessibilityRole="button"
@@ -432,29 +406,11 @@ export function DiscoverHomeScreen({navigation}: Props) {
 const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
-  scroll: {paddingBottom: 40},
-  hero: {
-    height: 160,
-    marginHorizontal: 0,
-    justifyContent: 'flex-end',
-  },
-  heroImage: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  },
-  heroScrim: {
-    backgroundColor: 'rgba(0,0,102,0.45)',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  heroBrand: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '700',
-  },
+  scroll: {paddingBottom: 40, paddingTop: 8},
   voiceBlock: {
     alignItems: 'center',
-    paddingVertical: 24,
+    paddingTop: 16,
+    paddingBottom: 24,
     paddingHorizontal: 16,
   },
   micOuter: {
