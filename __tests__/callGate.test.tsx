@@ -194,7 +194,7 @@ test('authorizeCall allow → handoff → Linking.openURL', async () => {
   openURL.mockRestore();
 });
 
-test('Linking.openURL failure reports os_unavailable', async () => {
+test('Linking.openURL failure reports os_unavailable and shows manual fallback', async () => {
   jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
   jest
     .spyOn(Linking, 'openURL')
@@ -222,6 +222,47 @@ test('Linking.openURL failure reports os_unavailable', async () => {
     'os_unavailable',
   );
   expect(nav.popToTop).not.toHaveBeenCalled();
+  expect(
+    tree.root.findByProps({testID: 'callgate-dialer-fallback'}),
+  ).toBeTruthy();
+  expect(
+    tree.root.findByProps({testID: 'callgate-fallback-number'}).props.children,
+  ).toBe('+234 800 000 0000');
+  expect(
+    tree.root.findByProps({accessibilityLabel: 'Copy Number'}),
+  ).toBeTruthy();
+});
+
+test('canOpenURL false shows dialer fallback with Copy Number', async () => {
+  jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(false);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
+  (api.authorizeCall as jest.Mock).mockResolvedValue({
+    decision: 'allow',
+    authorisation_token: 'auth_tok',
+    expires_at: 'soon',
+    provider: {id: 1, display_name: 'Ada', phone_masked: '***'},
+  });
+  (api.handoffCall as jest.Mock).mockResolvedValue({
+    tel_uri: 'tel:+2348012345678',
+    dialler_handoff_state: 'attempted',
+    handoff_token: 'ho_unsupported',
+  });
+
+  const tree = await renderAuthedWithLocation();
+  await ReactTestRenderer.act(async () => {
+    await tree.root.findByProps({testID: 'callgate-call-now'}).props.onPress();
+  });
+  await flush();
+
+  expect(openURL).not.toHaveBeenCalled();
+  expect(api.reportHandoffOutcome).toHaveBeenCalledWith(
+    'ho_unsupported',
+    'os_unavailable',
+  );
+  expect(
+    tree.root.findByProps({testID: 'callgate-fallback-number'}).props.children,
+  ).toBe('+234 801 234 5678');
+  openURL.mockRestore();
 });
 
 test('authorizeCall deny shows modal', async () => {

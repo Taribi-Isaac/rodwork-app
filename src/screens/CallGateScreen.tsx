@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
+  Clipboard,
   Linking,
   Modal,
   Pressable,
@@ -44,12 +45,31 @@ type GatePhase =
   | 'checking'
   | 'need_location'
   | 'deny'
-  | 'error';
+  | 'error'
+  | 'dialer_fallback';
+
+/** Normalize backend tel_uri to a clean dialler URL. */
+export function normalizeTelUri(telUri: string): string {
+  const raw = telUri.trim();
+  const withoutScheme = raw.replace(/^tel:/i, '');
+  const cleaned = withoutScheme.replace(/[^0-9+]/g, '');
+  return `tel:${cleaned}`;
+}
+
+/** Human-readable number for manual-call fallback UI. */
+export function formatTelForDisplay(telUri: string): string {
+  const digits = normalizeTelUri(telUri).replace(/^tel:/i, '');
+  const m = digits.match(/^(\+234)(\d{3})(\d{3})(\d{4})$/);
+  if (m) {
+    return `${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
+  }
+  return digits;
+}
 
 /**
  * Functional CallGate (M9c):
  * authorize → handoff → Linking.openURL(tel_uri) only after both succeed.
- * Never log tokens, phones, or tel_uri.
+ * Never log tokens in production; __DEV__ may log the dial URL for diagnostics.
  */
 export function CallGateScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
@@ -67,6 +87,13 @@ export function CallGateScreen({navigation, route}: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [denyLabel, setDenyLabel] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [dialerFallbackDisplay, setDialerFallbackDisplay] = useState<
+    string | null
+  >(null);
+  const [dialerFallbackRaw, setDialerFallbackRaw] = useState<string | null>(
+    null,
+  );
+  const [copied, setCopied] = useState(false);
   const [contactId, setContactId] = useState<number | null>(
     initialContactId ?? null,
   );
@@ -178,34 +205,37 @@ export function CallGateScreen({navigation, route}: Props) {
       }
 
       const handoff = await handoffCall(auth.authorisation_token);
-      let opened = false;
+      const url = normalizeTelUri(handoff.tel_uri);
+      const showManualFallback = () => {
+        reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
+        setDialerFallbackDisplay(formatTelForDisplay(url));
+        setDialerFallbackRaw(url.replace(/^tel:/i, ''));
+        setCopied(false);
+        setErrorMessage(null);
+        setPhase('dialer_fallback');
+      };
+
       try {
-        const canOpen = await Linking.canOpenURL(handoff.tel_uri);
-        if (!canOpen) {
-          reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
-          setErrorMessage(
-            "Your phone couldn't open the dialler. Try again or call from your phone app.",
-          );
-          setPhase('error');
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          // Diagnostics only — never log in production builds.
+          console.log('[dialer] Attempting to open:', url);
+        }
+        const supported = await Linking.canOpenURL(url);
+        if (supported) {
+          await Linking.openURL(url);
+        } else {
+          showManualFallback();
           return;
         }
-        await Linking.openURL(handoff.tel_uri);
-        opened = true;
       } catch {
-        reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
-        setErrorMessage(
-          "Your phone couldn't open the dialler. Try again or call from your phone app.",
-        );
-        setPhase('error');
+        showManualFallback();
         return;
       }
 
       // Honest fallback first; AppState may refine after the user returns.
       reportHandoffOutcome(handoff.handoff_token, 'unknown');
       detectOutcome(handoff.handoff_token).catch(() => {});
-      if (opened) {
-        navigation.popToTop();
-      }
+      navigation.popToTop();
     } catch (err) {
       if (err instanceof ApiValidationError && err.code === 'location_required') {
         setPhase('need_location');
@@ -374,6 +404,50 @@ export function CallGateScreen({navigation, route}: Props) {
           manage bookings, payments, or jobs.
         </Text>
 
+        {phase === 'dialer_fallback' && dialerFallbackDisplay ? (
+          <View
+            style={[
+              styles.fallbackBox,
+              {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
+            ]}
+            testID="callgate-dialer-fallback">
+            <Text style={{color: colors.textPrimary, marginBottom: 8}}>
+              Couldn&apos;t open the dialer. Call this number manually:
+            </Text>
+            <Text
+              style={{
+                color: colors.brandDeepBlue,
+                fontWeight: '700',
+                fontSize: 18,
+                marginBottom: 12,
+              }}
+              testID="callgate-fallback-number"
+              selectable>
+              {dialerFallbackDisplay}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy Number"
+              onPress={() => {
+                if (dialerFallbackRaw) {
+                  Clipboard.setString(dialerFallbackRaw);
+                  setCopied(true);
+                }
+              }}
+              style={[
+                styles.secondaryBtn,
+                {
+                  borderColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
+                },
+              ]}>
+              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                {copied ? 'Copied' : 'Copy Number'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         {errorMessage ? (
           <View style={{marginTop: 16}} testID="callgate-error">
             <Text style={{color: colors.danger, marginBottom: 8}}>
@@ -523,6 +597,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+  },
+  fallbackBox: {
+    marginTop: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
   },
   notNow: {
     marginTop: 20,
