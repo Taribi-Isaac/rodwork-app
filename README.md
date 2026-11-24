@@ -87,18 +87,14 @@ a developer reference only. The runtime source of truth is
 
 ## Splash screen
 
-Default BootSplash is **blue** (`#000066` + `logo-icon.png`) for reliable cold-start.
-
-Photo splash asset is prepared at `src/assets/splash/artisan-splash.jpg` (1080×1920 from Decision 2A `female-artisan-on-vest.jpg`). To test photo splash on device, set `SPLASH_MODE=photo` and rebuild; revert if rendering is unstable.
+M10 default is **photo** splash (`src/assets/splash/artisan-splash.jpg`, Decision 2A) via a JS overlay. Native BootSplash stays deep-blue + logo as the cold-start safety net; if the photo fails to load, the overlay falls back to blue + logo automatically.
 
 ```bash
-# Optional photo splash experiment (not the default)
-SPLASH_MODE=photo npx react-native-bootsplash generate src/assets/splash/artisan-splash.jpg \
-  --platforms=android,ios --background="#000066" --logo-width=120
-# then rebuild; restore blue logo generate if unstable
+# Skip photo overlay (blue-only)
+SPLASH_MODE=blue npx react-native start
 ```
 
-See `src/config/splash.ts` (`SPLASH_MODE` defaults to `'blue'`).
+See `src/config/splash.ts` (`SPLASH_MODE` defaults to `'photo'`).
 
 ## Navigation (UI-Spec §3.1 / UX-D01)
 

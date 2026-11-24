@@ -27,6 +27,29 @@ const SLUG_ICONS: Record<string, string> = {
   ac: '❄️',
 };
 
+/** Soft brand-adjacent fills for category initial circles (WCAG AA with white). */
+const CATEGORY_TINTS: Record<string, string> = {
+  electrician: '#000066',
+  plumber: '#005B8F',
+  mechanic: '#1A4D6E',
+  cleaner: '#0D6E6E',
+  carpenter: '#3D4A66',
+  'ac-technician': '#004D73',
+  ac: '#004D73',
+};
+
 export function iconForCategorySlug(slug: string): string {
   return SLUG_ICONS[slug] ?? '🔧';
+}
+
+export function initialForCategoryLabel(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) {
+    return '?';
+  }
+  return trimmed.charAt(0).toUpperCase();
+}
+
+export function tintForCategoryKey(key: string): string {
+  return CATEGORY_TINTS[key] ?? '#000066';
 }

@@ -2,13 +2,13 @@
  * @format
  */
 
-import React, {useEffect} from 'react';
-import {StatusBar} from 'react-native';
-import BootSplash from 'react-native-bootsplash';
+import React, {useCallback, useState} from 'react';
+import {StatusBar, StyleSheet, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider, useTheme} from './src/theme/ThemeProvider';
 import {ErrorBoundary} from './src/components/ErrorBoundary';
+import {PhotoSplash} from './src/components/PhotoSplash';
 import {AuthProvider} from './src/contexts/AuthContext';
 import {RootNavigator} from './src/navigation/RootNavigator';
 
@@ -24,19 +24,22 @@ function AppStatusBar() {
 }
 
 function App() {
-  useEffect(() => {
-    // Decision 4C: hide splash when JS is ready.
-    BootSplash.hide({fade: true}).catch(() => {});
-  }, []);
+  const [splashDone, setSplashDone] = useState(false);
+  const onSplashReady = useCallback(() => setSplashDone(true), []);
 
   return (
-    <GestureHandlerRootView style={{flex: 1}}>
+    <GestureHandlerRootView style={styles.fill}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
             <ErrorBoundary>
               <AppStatusBar />
-              <RootNavigator />
+              <View style={styles.fill}>
+                <RootNavigator />
+                {!splashDone ? (
+                  <PhotoSplash onReady={onSplashReady} />
+                ) : null}
+              </View>
             </ErrorBoundary>
           </AuthProvider>
         </ThemeProvider>
@@ -44,5 +47,9 @@ function App() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: {flex: 1},
+});
 
 export default App;

@@ -30,7 +30,7 @@ type Props = NativeStackScreenProps<DiscoverStackParamList, 'Results'>;
 
 type LoadState = 'need_area' | 'loading' | 'error' | 'empty' | 'success';
 
-const ROW_HEIGHT = 88;
+const ROW_HEIGHT = 96;
 
 export function ResultsScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
@@ -153,6 +153,7 @@ export function ResultsScreen({navigation, route}: Props) {
           backgroundColor: colors.surface,
           minHeight: tokens.touch.minTouch,
           height: ROW_HEIGHT,
+          ...tokens.shadow.soft,
         },
       ]}>
       <View style={styles.rowBody}>
@@ -165,9 +166,14 @@ export function ResultsScreen({navigation, route}: Props) {
           numberOfLines={1}>
           {item.display_name ?? 'Provider'}
         </Text>
-        <Text style={{color: colors.textSecondary, fontSize: 14}}>
-          {formatDistanceKm(item.approximate_distance_km)}
-        </Text>
+        <View style={styles.distanceRow}>
+          <Text style={styles.pin} accessible={false}>
+            📍
+          </Text>
+          <Text style={{color: colors.textSecondary, fontSize: 14}}>
+            {formatDistanceKm(item.approximate_distance_km)}
+          </Text>
+        </View>
         <View style={styles.metaRow}>
           <Text
             style={{color: colors.textSecondary, fontSize: 13}}
@@ -176,9 +182,11 @@ export function ResultsScreen({navigation, route}: Props) {
           </Text>
           {item.is_live_nearby ? (
             <View
-              style={[styles.livePill, {backgroundColor: colors.brandCyan}]}>
+              style={[styles.livePill, {backgroundColor: colors.brandCyan}]}
+              testID="live-now-badge">
               <Text
                 style={{
+                  // Deep blue on cyan — WCAG AA (white on cyan fails contrast).
                   color: colors.brandDeepBlue,
                   fontWeight: '700',
                   fontSize: 12,
@@ -220,7 +228,7 @@ export function ResultsScreen({navigation, route}: Props) {
               style={[
                 styles.btn,
                 {
-                  backgroundColor: colors.brandDeepBlue,
+                  backgroundColor: tokens.gradients.primaryButton.solid,
                   minHeight: tokens.touch.minTouch,
                 },
               ]}>
@@ -262,7 +270,7 @@ export function ResultsScreen({navigation, route}: Props) {
               style={[
                 styles.btn,
                 {
-                  backgroundColor: colors.brandDeepBlue,
+                  backgroundColor: tokens.gradients.primaryButton.solid,
                   minHeight: tokens.touch.minTouch,
                 },
               ]}>
@@ -289,7 +297,7 @@ export function ResultsScreen({navigation, route}: Props) {
               style={[
                 styles.btn,
                 {
-                  backgroundColor: colors.brandDeepBlue,
+                  backgroundColor: tokens.gradients.primaryButton.solid,
                   minHeight: tokens.touch.minTouch,
                   marginBottom: 8,
                 },
@@ -326,12 +334,12 @@ export function ResultsScreen({navigation, route}: Props) {
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             getItemLayout={(_data, index) => ({
-              length: ROW_HEIGHT + 8,
-              offset: (ROW_HEIGHT + 8) * index,
+              length: ROW_HEIGHT + 10,
+              offset: (ROW_HEIGHT + 10) * index,
               index,
             })}
             contentContainerStyle={{padding: 16}}
-            ItemSeparatorComponent={() => <View style={{height: 8}} />}
+            ItemSeparatorComponent={() => <View style={{height: 10}} />}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
             }
@@ -381,12 +389,18 @@ const styles = StyleSheet.create({
   },
   row: {
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  rowBody: {flex: 1, paddingVertical: 10, gap: 2},
+  rowBody: {flex: 1, paddingVertical: 12, gap: 2},
+  distanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pin: {fontSize: 12},
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -395,7 +409,7 @@ const styles = StyleSheet.create({
   },
   livePill: {
     borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
 });

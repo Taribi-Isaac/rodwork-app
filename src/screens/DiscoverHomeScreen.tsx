@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,7 +18,8 @@ import {AreaPickerModal} from '../components/AreaPickerModal';
 import {LocationPermissionPrompt} from '../components/LocationPermissionPrompt';
 import {
   FALLBACK_CATEGORIES,
-  iconForCategorySlug,
+  initialForCategoryLabel,
+  tintForCategoryKey,
 } from '../data/fallbackCategories';
 import {useTaxonomy} from '../hooks/useTaxonomy';
 import {
@@ -30,6 +32,8 @@ import {
 } from '../lib/location';
 import type {DiscoverStackParamList} from '../navigation/types';
 
+const HERO_IMAGE = require('../assets/artisans/female-artisan-on-vest.jpg');
+
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'DiscoverHome'>;
 
 type PendingSearch = {
@@ -41,7 +45,6 @@ type PendingSearch = {
 type GridCategory = {
   key: string;
   label: string;
-  icon: string;
   service_category_id?: number;
 };
 
@@ -53,6 +56,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
   const [location, setLocation] = useState<SearchLocation | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [heroFailed, setHeroFailed] = useState(false);
   const [pendingSearch, setPendingSearch] = useState<PendingSearch | null>(
     null,
   );
@@ -67,13 +71,11 @@ export function DiscoverHomeScreen({navigation}: Props) {
       ? taxonomyCategories.map(cat => ({
           key: cat.slug,
           label: cat.name,
-          icon: iconForCategorySlug(cat.slug),
           service_category_id: cat.id,
         }))
       : FALLBACK_CATEGORIES.map(cat => ({
           key: cat.key,
           label: cat.label,
-          icon: cat.icon,
         }));
 
   const goToResults = useCallback(
@@ -193,6 +195,29 @@ export function DiscoverHomeScreen({navigation}: Props) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
+          {heroFailed ? (
+            <View
+              style={[
+                styles.hero,
+                {backgroundColor: colors.brandDeepBlue},
+              ]}
+              testID="discover-hero-fallback">
+              <Text style={styles.heroBrand}>Rodwork</Text>
+            </View>
+          ) : (
+            <ImageBackground
+              source={HERO_IMAGE}
+              style={styles.hero}
+              imageStyle={styles.heroImage}
+              resizeMode="cover"
+              onError={() => setHeroFailed(true)}
+              testID="discover-hero">
+              <View style={styles.heroScrim}>
+                <Text style={styles.heroBrand}>Rodwork</Text>
+              </View>
+            </ImageBackground>
+          )}
+
           <View style={styles.voiceBlock}>
             <Pressable
               accessibilityRole="button"
@@ -202,14 +227,15 @@ export function DiscoverHomeScreen({navigation}: Props) {
                 styles.micOuter,
                 {
                   borderColor: colors.brandCyan,
-                  minHeight: 88,
-                  minWidth: 88,
+                  minHeight: 104,
+                  minWidth: 104,
+                  ...tokens.shadow.elevated,
                 },
               ]}>
               <View
                 style={[
                   styles.micInner,
-                  {backgroundColor: colors.brandDeepBlue},
+                  {backgroundColor: tokens.gradients.primaryButton.solid},
                 ]}>
                 <Text style={styles.micGlyph} accessible={false}>
                   🎤
@@ -234,24 +260,33 @@ export function DiscoverHomeScreen({navigation}: Props) {
           <Text style={[styles.fieldLabel, {color: colors.textSecondary}]}>
             Or type your search
           </Text>
-          <TextInput
-            ref={inputRef}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="What service do you need?"
-            placeholderTextColor={colors.textSecondary}
-            accessibilityLabel="Search for a service"
-            returnKeyType="search"
-            onSubmitEditing={onSearch}
+          <View
             style={[
-              styles.searchInput,
+              styles.searchCard,
               {
+                backgroundColor: colors.surface,
                 borderColor: colors.border,
-                color: colors.textPrimary,
-                minHeight: tokens.touch.minTouch,
+                ...tokens.shadow.soft,
               },
-            ]}
-          />
+            ]}>
+            <TextInput
+              ref={inputRef}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="What service do you need?"
+              placeholderTextColor={colors.textSecondary}
+              accessibilityLabel="Search for a service"
+              returnKeyType="search"
+              onSubmitEditing={onSearch}
+              style={[
+                styles.searchInput,
+                {
+                  color: colors.textPrimary,
+                  minHeight: tokens.touch.minTouch,
+                },
+              ]}
+            />
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Search"
@@ -259,8 +294,9 @@ export function DiscoverHomeScreen({navigation}: Props) {
             style={[
               styles.searchBtn,
               {
-                backgroundColor: colors.brandDeepBlue,
+                backgroundColor: tokens.gradients.primaryButton.solid,
                 minHeight: tokens.touch.minTouch,
+                ...tokens.shadow.soft,
               },
             ]}>
             <Text style={[styles.searchBtnText, {color: colors.textOnBrand}]}>
@@ -302,7 +338,10 @@ export function DiscoverHomeScreen({navigation}: Props) {
               accessibilityLabel={areaDisplay ? 'Change area' : 'Set area'}
               onPress={() => setPickerOpen(true)}
               hitSlop={8}
-              style={{minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+              style={{
+                minHeight: tokens.touch.minTouch,
+                justifyContent: 'center',
+              }}>
               <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
                 {areaDisplay ? 'Change' : 'Set area'}
               </Text>
@@ -322,38 +361,49 @@ export function DiscoverHomeScreen({navigation}: Props) {
           <View style={styles.grid} testID="category-grid">
             {taxonomyLoading && taxonomyCategories.length === 0
               ? null
-              : gridCategories.map(cat => (
-                  <Pressable
-                    key={cat.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${cat.label} category`}
-                    testID={
-                      cat.service_category_id != null
-                        ? `category-${cat.service_category_id}`
-                        : `category-fallback-${cat.key}`
-                    }
-                    onPress={() => onCategoryPress(cat)}
-                    style={[
-                      styles.gridCell,
-                      {
-                        borderColor: colors.border,
-                        backgroundColor: colors.surfaceMuted,
-                        minHeight: tokens.touch.minTouch + 24,
-                      },
-                    ]}>
-                    <Text style={styles.catIcon} accessible={false}>
-                      {cat.icon}
-                    </Text>
-                    <Text
-                      style={{
-                        color: colors.textPrimary,
-                        fontSize: tokens.typography.sizeSm,
-                        textAlign: 'center',
-                      }}>
-                      {cat.label}
-                    </Text>
-                  </Pressable>
-                ))}
+              : gridCategories.map(cat => {
+                  const tint = tintForCategoryKey(cat.key);
+                  return (
+                    <Pressable
+                      key={cat.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${cat.label} category`}
+                      testID={
+                        cat.service_category_id != null
+                          ? `category-${cat.service_category_id}`
+                          : `category-fallback-${cat.key}`
+                      }
+                      onPress={() => onCategoryPress(cat)}
+                      style={[
+                        styles.gridCell,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor: colors.surface,
+                          minHeight: tokens.touch.minTouch + 24,
+                          ...tokens.shadow.soft,
+                        },
+                      ]}>
+                      <View
+                        style={[
+                          styles.catCircle,
+                          {backgroundColor: tint},
+                        ]}>
+                        <Text style={styles.catInitial} accessible={false}>
+                          {initialForCategoryLabel(cat.label)}
+                        </Text>
+                      </View>
+                      <Text
+                        style={{
+                          color: colors.textPrimary,
+                          fontSize: tokens.typography.sizeSm,
+                          textAlign: 'center',
+                          fontWeight: '600',
+                        }}>
+                        {cat.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
           </View>
 
           <Text style={[styles.footer, {color: colors.textSecondary}]}>
@@ -382,7 +432,26 @@ export function DiscoverHomeScreen({navigation}: Props) {
 const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
-  scroll: {paddingBottom: 40, paddingTop: 16},
+  scroll: {paddingBottom: 40},
+  hero: {
+    height: 160,
+    marginHorizontal: 0,
+    justifyContent: 'flex-end',
+  },
+  heroImage: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  heroScrim: {
+    backgroundColor: 'rgba(0,0,102,0.45)',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  heroBrand: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+  },
   voiceBlock: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -394,15 +463,16 @@ const styles = StyleSheet.create({
     padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
   },
   micInner: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micGlyph: {fontSize: 32},
+  micGlyph: {fontSize: 40},
   voiceLabel: {
     marginTop: 12,
     fontWeight: '600',
@@ -418,13 +488,16 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     fontSize: 13,
   },
-  searchInput: {
+  searchCard: {
     marginHorizontal: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    fontSize: 16,
     marginBottom: 8,
+    overflow: 'hidden',
+  },
+  searchInput: {
+    paddingHorizontal: 14,
+    fontSize: 16,
   },
   searchBtn: {
     marginHorizontal: 16,
@@ -464,12 +537,24 @@ const styles = StyleSheet.create({
     marginHorizontal: '2%',
     marginBottom: 12,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 14,
+    padding: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  catIcon: {fontSize: 22, marginBottom: 6},
+  catCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  catInitial: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+  },
   footer: {
     paddingHorizontal: 16,
     paddingTop: 8,

@@ -16,6 +16,8 @@ export const tokens = {
     danger: '#B00020',
     success: '#2E7D32',
     warning: '#B26A00',
+    /** Lighter deep-blue for primary-button gradient end (solid fallback). */
+    brandDeepBlueLight: '#001A99',
   },
   typography: {
     fontFamily: undefined as string | undefined,
@@ -43,13 +45,42 @@ export const tokens = {
     radiusMd: 12,
     radiusLg: 20,
   },
+  /**
+   * Neumorphic-style card elevation.
+   * soft = floating search / result rows; elevated = primary CTAs / mic.
+   * No linear-gradient dependency — solid brandDeepBlue for buttons.
+   */
   shadow: {
+    soft: {
+      shadowColor: '#000066',
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
+      shadowOffset: {width: 0, height: 3},
+      elevation: 3,
+    },
+    elevated: {
+      shadowColor: '#000066',
+      shadowOpacity: 0.22,
+      shadowRadius: 16,
+      shadowOffset: {width: 0, height: 6},
+      elevation: 8,
+    },
+    /** @deprecated use soft */
     shadowSoft: {
       shadowColor: '#000',
       shadowOpacity: 0.08,
       shadowRadius: 8,
       shadowOffset: {width: 0, height: 2},
       elevation: 2,
+    },
+  },
+  /** Primary button fill — solid until react-native-linear-gradient is added. */
+  gradients: {
+    primaryButton: {
+      start: '#000066',
+      end: '#001A99',
+      /** Use this when gradient libs are unavailable. */
+      solid: '#000066',
     },
   },
   dark: {
@@ -76,6 +107,7 @@ export type ThemeColors = {
   danger: string;
   success: string;
   warning: string;
+  brandDeepBlueLight: string;
 };
 
 export function colorsForMode(mode: 'light' | 'dark'): ThemeColors {
@@ -93,6 +125,7 @@ export function colorsForMode(mode: 'light' | 'dark'): ThemeColors {
       danger: tokens.colors.danger,
       success: tokens.colors.success,
       warning: tokens.colors.warning,
+      brandDeepBlueLight: tokens.colors.brandDeepBlueLight,
     };
   }
   return {...tokens.colors};

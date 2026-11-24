@@ -405,7 +405,7 @@ test('ProviderDetail authenticated navigates to CallGate', async () => {
   await flush();
 
   await ReactTestRenderer.act(() => {
-    tree!.root.findByProps({accessibilityLabel: 'Call provider'}).props.onPress();
+    tree!.root.findByProps({accessibilityLabel: 'Call Now'}).props.onPress();
   });
   expect(nav.navigate).toHaveBeenCalledWith(
     'CallGate',

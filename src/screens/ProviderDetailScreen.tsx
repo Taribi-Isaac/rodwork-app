@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,22 +13,26 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
 import {formatDistanceKm} from '../lib/api';
+import {recordRecentContact} from '../lib/recentContacts';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
 
 /**
- * M9c will wire Call:
- * - POST /api/calls/authorize (with customer lat/lng)
- * - POST /api/calls/{authToken}/handoff → tel: URI → Linking.openURL
- * - deny → display provider_unavailable_label
- * - 422 location_required → reopen AreaPicker
- * Never log tokens or raw phone numbers.
+ * Provider detail + Call Now CTA.
+ * Call auth / handoff lives on CallGate — do not alter that flow here.
  */
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
   const {provider} = route.params;
+
+  useEffect(() => {
+    recordRecentContact({
+      providerId: provider.provider_id,
+      name: provider.display_name ?? 'Provider',
+    }).catch(() => {});
+  }, [provider.display_name, provider.provider_id]);
 
   const onCallPress = () => {
     if (isAuthenticated) {
@@ -67,44 +71,44 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             ]}>
             {provider.display_name ?? 'Provider'}
           </Text>
-          <Text style={{color: colors.textSecondary, marginBottom: 8}}>
-            {formatDistanceKm(provider.approximate_distance_km)}
-          </Text>
-          <Text style={{color: colors.textPrimary, marginBottom: 16}}>
-            {provider.availability_label}
-          </Text>
+          <View style={styles.distanceRow}>
+            <Text style={styles.pin} accessible={false}>
+              📍
+            </Text>
+            <Text style={{color: colors.textSecondary, marginBottom: 0}}>
+              {formatDistanceKm(provider.approximate_distance_km)}
+            </Text>
+          </View>
+          <View style={styles.metaRow}>
+            <Text style={{color: colors.textPrimary, flex: 1}}>
+              {provider.availability_label}
+            </Text>
+            {provider.is_live_nearby ? (
+              <View
+                style={[styles.livePill, {backgroundColor: colors.brandCyan}]}>
+                <Text
+                  style={{
+                    color: colors.brandDeepBlue,
+                    fontWeight: '700',
+                    fontSize: 12,
+                  }}>
+                  Live now
+                </Text>
+              </View>
+            ) : null}
+          </View>
           <Text style={[styles.about, {color: colors.textSecondary}]}>
             More about this provider coming soon
           </Text>
 
-          {isAuthenticated ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Call provider"
-              onPress={onCallPress}
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: colors.brandDeepBlue,
-                  minHeight: tokens.touch.minTouch,
-                },
-              ]}>
-              <Text
-                style={{
-                  color: colors.textOnBrand,
-                  fontWeight: '700',
-                  fontSize: 16,
-                }}>
-                Call
-              </Text>
-            </Pressable>
-          ) : (
+          {!isAuthenticated ? (
             <View
               style={[
                 styles.loginBox,
                 {
                   borderColor: colors.border,
                   backgroundColor: colors.surfaceMuted,
+                  ...tokens.shadow.soft,
                 },
               ]}
               testID="login-to-call">
@@ -121,28 +125,8 @@ export function ProviderDetailScreen({navigation, route}: Props) {
                 Verify your phone with a one-time code, then return here and tap
                 Call.
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Login to call"
-                onPress={onCallPress}
-                style={[
-                  styles.callBtn,
-                  {
-                    backgroundColor: colors.brandDeepBlue,
-                    minHeight: tokens.touch.minTouch,
-                  },
-                ]}>
-                <Text
-                  style={{
-                    color: colors.textOnBrand,
-                    fontWeight: '700',
-                    fontSize: 16,
-                  }}>
-                  Login to call
-                </Text>
-              </Pressable>
             </View>
-          )}
+          ) : null}
 
           <Pressable
             accessibilityRole="button"
@@ -152,6 +136,40 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             <Text style={{color: colors.brandDeepBlue, fontSize: 16}}>Back</Text>
           </Pressable>
         </ScrollView>
+
+        <View
+          style={[
+            styles.callBar,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+          ]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isAuthenticated ? 'Call Now' : 'Login to call'
+            }
+            onPress={onCallPress}
+            style={[
+              styles.callBtn,
+              {
+                backgroundColor: tokens.gradients.primaryButton.solid,
+                minHeight: 56,
+                ...tokens.shadow.elevated,
+              },
+            ]}
+            testID="provider-call-now">
+            <Text
+              style={{
+                color: colors.textOnBrand,
+                fontWeight: '700',
+                fontSize: 18,
+              }}>
+              {isAuthenticated ? 'Call Now' : 'Login to call'}
+            </Text>
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -160,21 +178,46 @@ export function ProviderDetailScreen({navigation, route}: Props) {
 const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
-  scroll: {padding: 24},
-  name: {fontWeight: '700', marginBottom: 4},
+  scroll: {padding: 24, paddingBottom: 16},
+  name: {fontWeight: '700', marginBottom: 8},
+  distanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 8,
+  },
+  pin: {fontSize: 13},
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  livePill: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
   about: {fontSize: 15, marginBottom: 24, lineHeight: 22},
+  callBar: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 8 : 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   callBtn: {
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loginBox: {
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 16,
+    marginBottom: 8,
   },
   backBtn: {
-    marginTop: 16,
+    marginTop: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -14,6 +14,7 @@ import {CallGateScreen} from '../src/screens/CallGateScreen';
 import {RecentContactsScreen} from '../src/screens/RecentContactsScreen';
 import {AccountScreen} from '../src/screens/AccountScreen';
 import {clearToken} from '../src/lib/secureToken';
+import {clearRecentContacts} from '../src/lib/recentContacts';
 
 const nav = {
   navigate: jest.fn(),
@@ -37,6 +38,7 @@ function wrap(node: React.ReactElement) {
 
 beforeEach(async () => {
   await clearToken();
+  await clearRecentContacts();
 });
 
 test('DiscoverHomeScreen renders with voice accessibility label', async () => {
@@ -250,14 +252,20 @@ test('CallGateScreen renders Call Now control', async () => {
   expect(tree!.root.findByProps({testID: 'callgate-call-now'})).toBeTruthy();
 });
 
-test('RecentContactsScreen renders', async () => {
+test('RecentContactsScreen renders empty state', async () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(wrap(<RecentContactsScreen />));
   });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
   expect(
     tree!.root.findByProps({testID: 'screen-Recent Contacts'}),
   ).toBeTruthy();
+  expect(tree!.root.findByProps({testID: 'recent-empty'})).toBeTruthy();
 });
 
 test('AccountScreen renders theme toggle', async () => {
