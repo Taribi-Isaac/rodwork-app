@@ -24,6 +24,10 @@ jest.mock('../src/lib/api', () => {
   };
 });
 
+jest.mock('../src/lib/handoffOutcome', () => ({
+  detectOutcome: jest.fn(async () => {}),
+}));
+
 jest.mock('../src/lib/location', () => {
   const actual = jest.requireActual('../src/lib/location');
   return {
@@ -183,12 +187,41 @@ test('authorizeCall allow → handoff → Linking.openURL', async () => {
   expect(api.authorizeCall).toHaveBeenCalled();
   expect(api.handoffCall).toHaveBeenCalledWith('auth_tok');
   expect(openURL).toHaveBeenCalledWith('tel:+2348000000000');
-  expect(api.reportHandoffOutcome).toHaveBeenCalledWith(
-    'ho_1',
-    'user_confirmed_call',
-  );
+  expect(api.reportHandoffOutcome).toHaveBeenCalledWith('ho_1', 'unknown');
+  const {detectOutcome} = require('../src/lib/handoffOutcome');
+  expect(detectOutcome).toHaveBeenCalledWith('ho_1');
   expect(nav.popToTop).toHaveBeenCalled();
   openURL.mockRestore();
+});
+
+test('Linking.openURL failure reports os_unavailable', async () => {
+  jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
+  jest
+    .spyOn(Linking, 'openURL')
+    .mockRejectedValue(new Error('no dialler'));
+  (api.authorizeCall as jest.Mock).mockResolvedValue({
+    decision: 'allow',
+    authorisation_token: 'auth_tok',
+    expires_at: 'soon',
+    provider: {id: 1, display_name: 'Ada', phone_masked: '***'},
+  });
+  (api.handoffCall as jest.Mock).mockResolvedValue({
+    tel_uri: 'tel:+2348000000000',
+    dialler_handoff_state: 'attempted',
+    handoff_token: 'ho_fail',
+  });
+
+  const tree = await renderAuthedWithLocation();
+  await ReactTestRenderer.act(async () => {
+    await tree.root.findByProps({testID: 'callgate-call-now'}).props.onPress();
+  });
+  await flush();
+
+  expect(api.reportHandoffOutcome).toHaveBeenCalledWith(
+    'ho_fail',
+    'os_unavailable',
+  );
+  expect(nav.popToTop).not.toHaveBeenCalled();
 });
 
 test('authorizeCall deny shows modal', async () => {
@@ -232,11 +265,13 @@ test('429 shows rate-limit copy', async () => {
     await tree.root.findByProps({testID: 'callgate-call-now'}).props.onPress();
   });
   await flush();
-  const err = String(
-    tree.root.findByProps({testID: 'callgate-error'}).props.children[0].props
-      .children,
+  const errTexts = tree.root
+    .findByProps({testID: 'callgate-error'})
+    .findAllByType(Text)
+    .map(n => String(n.props.children));
+  expect(errTexts.some(t => t.includes('15') && /quickly/i.test(t))).toBe(
+    true,
   );
-  expect(err).toContain('15');
 });
 
 test('network error shows retry', async () => {

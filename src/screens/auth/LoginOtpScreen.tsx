@@ -175,7 +175,7 @@ export function LoginOtpScreen({navigation, route}: Props) {
         }
       } else if (err instanceof ApiRateLimitError) {
         setError(
-          `Too many attempts. Please wait ${err.retryAfter} seconds, then try again.`,
+          "You're trying too quickly. Please wait a moment before trying again.",
         );
       } else if (err instanceof ApiNetworkError) {
         setError(err.message);
@@ -201,7 +201,7 @@ export function LoginOtpScreen({navigation, route}: Props) {
     } catch (err) {
       if (err instanceof ApiRateLimitError) {
         setError(
-          `Too many attempts. Please wait ${err.retryAfter} seconds, then try again.`,
+          "You're trying too quickly. Please wait a moment before trying again.",
         );
         setResendCooldown(err.retryAfter);
       } else if (err instanceof ApiNetworkError) {

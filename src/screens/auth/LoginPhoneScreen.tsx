@@ -54,7 +54,7 @@ export function LoginPhoneScreen({navigation, route}: Props) {
     } catch (err) {
       if (err instanceof ApiRateLimitError) {
         setError(
-          'Too many attempts. Please wait a minute before trying again.',
+          "You're trying too quickly. Please wait a moment before trying again.",
         );
       } else if (err instanceof ApiValidationError) {
         setError(err.message);

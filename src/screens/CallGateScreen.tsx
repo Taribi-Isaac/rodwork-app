@@ -25,6 +25,7 @@ import {
   makeIdempotencyKey,
   reportHandoffOutcome,
 } from '../lib/api';
+import {detectOutcome} from '../lib/handoffOutcome';
 import {
   cacheGpsLocation,
   getCurrentLocation,
@@ -177,8 +178,20 @@ export function CallGateScreen({navigation, route}: Props) {
       }
 
       const handoff = await handoffCall(auth.authorisation_token);
-      const canOpen = await Linking.canOpenURL(handoff.tel_uri);
-      if (!canOpen) {
+      let opened = false;
+      try {
+        const canOpen = await Linking.canOpenURL(handoff.tel_uri);
+        if (!canOpen) {
+          reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
+          setErrorMessage(
+            "Your phone couldn't open the dialler. Try again or call from your phone app.",
+          );
+          setPhase('error');
+          return;
+        }
+        await Linking.openURL(handoff.tel_uri);
+        opened = true;
+      } catch {
         reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
         setErrorMessage(
           "Your phone couldn't open the dialler. Try again or call from your phone app.",
@@ -186,9 +199,13 @@ export function CallGateScreen({navigation, route}: Props) {
         setPhase('error');
         return;
       }
-      await Linking.openURL(handoff.tel_uri);
-      reportHandoffOutcome(handoff.handoff_token, 'user_confirmed_call');
-      navigation.popToTop();
+
+      // Honest fallback first; AppState may refine after the user returns.
+      reportHandoffOutcome(handoff.handoff_token, 'unknown');
+      detectOutcome(handoff.handoff_token).catch(() => {});
+      if (opened) {
+        navigation.popToTop();
+      }
     } catch (err) {
       if (err instanceof ApiValidationError && err.code === 'location_required') {
         setPhase('need_location');
@@ -197,7 +214,7 @@ export function CallGateScreen({navigation, route}: Props) {
       }
       if (err instanceof ApiRateLimitError) {
         setErrorMessage(
-          `You're calling too fast. Please wait ${err.retryAfter} seconds.`,
+          `You're calling too quickly. Please wait ${err.retryAfter} seconds before trying again.`,
         );
         setPhase('error');
         return;

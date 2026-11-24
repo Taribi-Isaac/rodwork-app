@@ -203,7 +203,7 @@ test('LoginOtpScreen shows rate-limit message', async () => {
   await flush();
   expect(
     String(tree!.root.findByProps({testID: 'login-otp-error'}).props.children),
-  ).toContain('30');
+  ).toMatch(/too quickly/i);
 });
 
 test('LoginOtpScreen resend starts cooldown', async () => {
