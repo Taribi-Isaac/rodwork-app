@@ -150,6 +150,30 @@ export async function getHealth(): Promise<
   return apiRequest('/api/health');
 }
 
+export type TaxonomyCategory = {
+  id: number;
+  slug: string;
+  name: string;
+  parent_id: number | null;
+};
+
+export type TaxonomyCategoriesResponse = {
+  data: Array<{
+    id: number;
+    parent_id: number | null;
+    slug: string;
+    name: string;
+  }>;
+};
+
+export async function fetchTaxonomyCategories(
+  limit: number = 50,
+): Promise<ApiResult<TaxonomyCategoriesResponse>> {
+  return apiRequest<TaxonomyCategoriesResponse>(
+    `/api/taxonomy/categories?limit=${limit}`,
+  );
+}
+
 export type DiscoverProvidersParams = {
   lat: number;
   lng: number;

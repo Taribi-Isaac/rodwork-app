@@ -127,15 +127,21 @@ See [`src/theme/tokens.ts`](src/theme/tokens.ts). Brand colours (`#000066`, `#03
 
 Hybrid location (Decision 1C): GPS is requested on Search when no cache exists; a pre-permission prompt (Decision 3A) runs first. Manual area always overrides GPS. Cached locations expire after **24 hours** (Decision 2B). Reverse-geocoding remains deferred (**ARCH-D07**); typed cities use the client `nigerianCities` lookup.
 
+## Token storage
+
+Token storage uses `react-native-keychain` (iOS Keychain + Android Keystore).
+AsyncStorage is ONLY used for non-sensitive data (theme preference, last search
+location). Verify no auth tokens leak into AsyncStorage in future code review.
+
 ## TODO before production
 
-- [ ] `react-native-keychain` for session/token storage (replace AsyncStorage for secrets)
+- [ ] Wire OTP/session tokens into Keychain (M9b) — package installed; storage helpers TBD
 - [ ] M10-voice STT build + Nigerian-accent benchmarks (ARCH-D05)
 - [ ] Reverse-geocoding (ARCH-D07)
 - [ ] Real icon set (M10)
 - [ ] WCAG 2.2 AA audit
 - [ ] TLS / production API base URL
-- [ ] OTP / login (M9)
+- [ ] OTP / login UI (M9b)
 
 ## Tests
 

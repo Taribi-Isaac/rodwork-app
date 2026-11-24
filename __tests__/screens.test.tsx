@@ -23,6 +23,16 @@ function wrap(node: React.ReactElement) {
 }
 
 test('DiscoverHomeScreen renders with voice accessibility label', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 500,
+    json: async () => ({
+      status: 'error',
+      code: 'server_error',
+      message: 'down',
+    }),
+  }) as unknown as typeof fetch;
+
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
@@ -33,6 +43,11 @@ test('DiscoverHomeScreen renders with voice accessibility label', async () => {
         />,
       ),
     );
+  });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
   });
   const voice = tree!.root.findByProps({
     accessibilityLabel: 'Voice search. Tap to use voice.',

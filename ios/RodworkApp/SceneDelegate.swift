@@ -36,7 +36,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     #endif
     
     reactNativeFactory?.startReactNative(
-      withModuleName: "RodworkApp",
+      withModuleName: "Rodwork",
       in: window,
       connectionOptions: connectionOptions
     )

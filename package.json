@@ -20,6 +20,7 @@
     "react-native": "0.88.1",
     "react-native-bootsplash": "^7.3.5",
     "react-native-gesture-handler": "^3.5.0",
+    "react-native-keychain": "^11.0.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.30.1"
   },

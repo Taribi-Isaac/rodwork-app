@@ -16,6 +16,11 @@ import {useTheme} from '../theme/ThemeProvider';
 import {AreaPickerModal} from '../components/AreaPickerModal';
 import {LocationPermissionPrompt} from '../components/LocationPermissionPrompt';
 import {
+  FALLBACK_CATEGORIES,
+  iconForCategorySlug,
+} from '../data/fallbackCategories';
+import {useTaxonomy} from '../hooks/useTaxonomy';
+import {
   cacheGpsLocation,
   getCurrentLocation,
   loadCachedSearchLocation,
@@ -27,40 +32,56 @@ import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'DiscoverHome'>;
 
-const CATEGORIES = [
-  {key: 'electrician', label: 'Electrician', icon: '⚡'},
-  {key: 'plumber', label: 'Plumber', icon: '🔧'},
-  {key: 'mechanic', label: 'Mechanic', icon: '🚗'},
-  {key: 'cleaner', label: 'Cleaner', icon: '🧹'},
-  {key: 'carpenter', label: 'Carpenter', icon: '🪚'},
-  {key: 'ac', label: 'AC Technician', icon: '❄️'},
-] as const;
+type PendingSearch = {
+  q?: string;
+  service_category_id?: number;
+  categoryLabel?: string;
+};
+
+type GridCategory = {
+  key: string;
+  label: string;
+  icon: string;
+  service_category_id?: number;
+};
 
 export function DiscoverHomeScreen({navigation}: Props) {
   const {colors, tokens} = useTheme();
+  const {categories: taxonomyCategories, isLoading: taxonomyLoading} =
+    useTaxonomy();
   const [query, setQuery] = useState('');
   const [location, setLocation] = useState<SearchLocation | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
-  const [pendingQuery, setPendingQuery] = useState<string | undefined>();
-  const [pendingCategoryLabel, setPendingCategoryLabel] = useState<
-    string | undefined
-  >();
+  const [pendingSearch, setPendingSearch] = useState<PendingSearch | null>(
+    null,
+  );
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     loadCachedSearchLocation().then(setLocation);
   }, []);
 
+  const gridCategories: GridCategory[] =
+    taxonomyCategories.length > 0
+      ? taxonomyCategories.map(cat => ({
+          key: cat.slug,
+          label: cat.name,
+          icon: iconForCategorySlug(cat.slug),
+          service_category_id: cat.id,
+        }))
+      : FALLBACK_CATEGORIES.map(cat => ({
+          key: cat.key,
+          label: cat.label,
+          icon: cat.icon,
+        }));
+
   const goToResults = useCallback(
-    (
-      q: string | undefined,
-      loc: SearchLocation,
-      categoryLabel?: string,
-    ) => {
+    (loc: SearchLocation, search: PendingSearch) => {
       navigation.navigate('Results', {
-        q,
-        categoryLabel,
+        q: search.q,
+        service_category_id: search.service_category_id,
+        categoryLabel: search.categoryLabel,
         lat: loc.lat,
         lng: loc.lng,
         areaLabel: loc.areaLabel,
@@ -69,13 +90,12 @@ export function DiscoverHomeScreen({navigation}: Props) {
     [navigation],
   );
 
-  const beginSearch = (q: string | undefined, categoryLabel?: string) => {
+  const beginSearch = (search: PendingSearch) => {
     if (location) {
-      goToResults(q, location, categoryLabel);
+      goToResults(location, search);
       return;
     }
-    setPendingQuery(q);
-    setPendingCategoryLabel(categoryLabel);
+    setPendingSearch(search);
     setPromptOpen(true);
   };
 
@@ -93,7 +113,19 @@ export function DiscoverHomeScreen({navigation}: Props) {
       inputRef.current?.focus();
       return;
     }
-    beginSearch(q);
+    beginSearch({q});
+  };
+
+  const onCategoryPress = (cat: GridCategory) => {
+    if (cat.service_category_id != null) {
+      beginSearch({
+        service_category_id: cat.service_category_id,
+        categoryLabel: cat.label,
+      });
+      return;
+    }
+    // Fallback grid (taxonomy unavailable): degrade to q + label only.
+    beginSearch({q: cat.label, categoryLabel: cat.label});
   };
 
   const onUseLocationFromPrompt = async () => {
@@ -110,9 +142,10 @@ export function DiscoverHomeScreen({navigation}: Props) {
     }
     const loc = await cacheGpsLocation(coords);
     setLocation(loc);
-    goToResults(pendingQuery, loc, pendingCategoryLabel);
-    setPendingQuery(undefined);
-    setPendingCategoryLabel(undefined);
+    if (pendingSearch) {
+      goToResults(loc, pendingSearch);
+      setPendingSearch(null);
+    }
   };
 
   const onChooseAreaFromPrompt = () => {
@@ -134,10 +167,9 @@ export function DiscoverHomeScreen({navigation}: Props) {
     };
     setLocation(loc);
     setPickerOpen(false);
-    if (pendingQuery || pendingCategoryLabel) {
-      goToResults(pendingQuery, loc, pendingCategoryLabel);
-      setPendingQuery(undefined);
-      setPendingCategoryLabel(undefined);
+    if (pendingSearch) {
+      goToResults(loc, pendingSearch);
+      setPendingSearch(null);
     }
   };
 
@@ -287,34 +319,41 @@ export function DiscoverHomeScreen({navigation}: Props) {
             ]}>
             Browse by category
           </Text>
-          <View style={styles.grid}>
-            {CATEGORIES.map(cat => (
-              <Pressable
-                key={cat.key}
-                accessibilityRole="button"
-                accessibilityLabel={`${cat.label} category`}
-                onPress={() => beginSearch(cat.label, cat.label)}
-                style={[
-                  styles.gridCell,
-                  {
-                    borderColor: colors.border,
-                    backgroundColor: colors.surfaceMuted,
-                    minHeight: tokens.touch.minTouch + 24,
-                  },
-                ]}>
-                <Text style={styles.catIcon} accessible={false}>
-                  {cat.icon}
-                </Text>
-                <Text
-                  style={{
-                    color: colors.textPrimary,
-                    fontSize: tokens.typography.sizeSm,
-                    textAlign: 'center',
-                  }}>
-                  {cat.label}
-                </Text>
-              </Pressable>
-            ))}
+          <View style={styles.grid} testID="category-grid">
+            {taxonomyLoading && taxonomyCategories.length === 0
+              ? null
+              : gridCategories.map(cat => (
+                  <Pressable
+                    key={cat.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${cat.label} category`}
+                    testID={
+                      cat.service_category_id != null
+                        ? `category-${cat.service_category_id}`
+                        : `category-fallback-${cat.key}`
+                    }
+                    onPress={() => onCategoryPress(cat)}
+                    style={[
+                      styles.gridCell,
+                      {
+                        borderColor: colors.border,
+                        backgroundColor: colors.surfaceMuted,
+                        minHeight: tokens.touch.minTouch + 24,
+                      },
+                    ]}>
+                    <Text style={styles.catIcon} accessible={false}>
+                      {cat.icon}
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.textPrimary,
+                        fontSize: tokens.typography.sizeSm,
+                        textAlign: 'center',
+                      }}>
+                      {cat.label}
+                    </Text>
+                  </Pressable>
+                ))}
           </View>
 
           <Text style={[styles.footer, {color: colors.textSecondary}]}>

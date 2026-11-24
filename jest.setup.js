@@ -60,3 +60,10 @@ jest.mock('react-native-bootsplash', () => ({
     isVisible: jest.fn(async () => false),
   },
 }));
+
+jest.mock('react-native-keychain', () => ({
+  __esModule: true,
+  setGenericPassword: jest.fn(async () => true),
+  getGenericPassword: jest.fn(async () => false),
+  resetGenericPassword: jest.fn(async () => true),
+}));
