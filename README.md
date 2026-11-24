@@ -28,21 +28,30 @@ npm run android
 
 | Runtime | `API_BASE_URL` |
 |---------|----------------|
+| Dev override (`src/config/dev-override.ts`) | Wins first if set (LAN IP safety net; keep `null` in git) |
 | Android emulator | `http://10.0.2.2:8000` |
 | Android physical (`__DEV__`) | `http://localhost:8000` — requires `adb reverse tcp:8000 tcp:8000` |
 | iOS simulator | `http://localhost:8000` |
 | Production | unset until build-time env is wired |
 
-### Physical Android (TECNO) retest
+### Physical Android (TECNO) retest — prefer adb reverse
 
 ```bash
-# Terminal A — backend
+# Terminal A — backend MUST bind 0.0.0.0 (not only 127.0.0.1 / LAN IP)
 cd backend && php artisan serve --host=0.0.0.0 --port=8000
 
 # Terminal B — reverse + install
+adb devices -l
 adb reverse tcp:8000 tcp:8000
+adb reverse --list   # expect: tcp:8000 tcp:8000
 cd app && nvm use && npm run android
 ```
+
+**If `adb reverse` fails** (common on wireless ADB): set
+`DEV_API_BASE_URL_OVERRIDE` in `src/config/dev-override.ts` to
+`http://<Mac-LAN-IP>:8000` (see `.env.development.local` / example file).
+Update the IP when the Mac changes networks. **Do not commit** a real LAN IP —
+reset the override to `null` before committing.
 
 ## Splash screen
 

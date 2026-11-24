@@ -1,4 +1,5 @@
 import {Platform} from 'react-native';
+import {DEV_API_BASE_URL_OVERRIDE} from './dev-override';
 
 export type ApiPlatformInfo = {
   OS: string;
@@ -17,15 +18,19 @@ function isAndroidEmulator(platform: ApiPlatformInfo): boolean {
 /**
  * Resolve backend base URL at runtime.
  *
- * - Android emulator → 10.0.2.2 (host loopback from AVD)
- * - Android physical → localhost (pair with `adb reverse tcp:8000 tcp:8000`)
- * - iOS (sim) → localhost; physical iOS Mac LAN IP deferred
+ * Priority (dev):
+ *  1. DEV_API_BASE_URL_OVERRIDE (local LAN IP safety net; keep null in git)
+ *  2. Android emulator → 10.0.2.2:8000
+ *  3. Android physical → localhost:8000 (adb reverse tcp:8000)
+ *  4. iOS → localhost:8000
+ *  5. Unknown → localhost:8000 + warn
  *
- * TODO: production host from a build-time env var (e.g. process.env.API_BASE_URL).
+ * Production: unset until build-time env is wired.
  */
 export function resolveApiBaseUrl(
   platform: ApiPlatformInfo,
   isDev: boolean,
+  override: string | null = DEV_API_BASE_URL_OVERRIDE,
 ): string | undefined {
   if (!isDev) {
     // TODO: read real API host from a build-time env var; leave unset for now.
@@ -33,6 +38,10 @@ export function resolveApiBaseUrl(
       '[api] Production API_BASE_URL is unset; configure a build-time env var.',
     );
     return undefined;
+  }
+
+  if (typeof override === 'string' && override.trim() !== '') {
+    return override.trim();
   }
 
   if (platform.OS === 'ios') {
@@ -54,6 +63,7 @@ export function resolveApiBaseUrl(
     if (isAndroidEmulator(platform)) {
       return 'http://10.0.2.2:8000';
     }
+    // Physical Android — pair with: adb reverse tcp:8000 tcp:8000
     return 'http://localhost:8000';
   }
 

@@ -43,6 +43,8 @@ yarn-error.log
 
 # Env / secrets
 .env
+.env.local
+.env.development.local
 .env.*
 !.env.example
 
