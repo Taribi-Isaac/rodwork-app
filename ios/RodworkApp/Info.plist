@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rodwork uses your location to find providers near you.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Rodwork uses your microphone to help you search for services using your voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Rodwork uses speech recognition to turn what you say into a search.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

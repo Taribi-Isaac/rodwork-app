@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,11 +15,16 @@ import {useTheme} from '../theme/ThemeProvider';
 import {AreaPickerModal} from '../components/AreaPickerModal';
 import {LocationPermissionPrompt} from '../components/LocationPermissionPrompt';
 import {
+  VoicePermissionModal,
+  VoiceTranscriptModal,
+} from '../components/VoiceTranscriptModal';
+import {
   FALLBACK_CATEGORIES,
   initialForCategoryLabel,
   tintForCategoryKey,
 } from '../data/fallbackCategories';
 import {useTaxonomy} from '../hooks/useTaxonomy';
+import {useVoiceSearch} from '../hooks/useVoiceSearch';
 import {
   cacheGpsLocation,
   getCurrentLocation,
@@ -56,11 +60,31 @@ export function DiscoverHomeScreen({navigation}: Props) {
   const [pendingSearch, setPendingSearch] = useState<PendingSearch | null>(
     null,
   );
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [showMicDenied, setShowMicDenied] = useState(false);
   const inputRef = useRef<TextInput>(null);
+  const voice = useVoiceSearch();
 
   useEffect(() => {
     loadCachedSearchLocation().then(setLocation);
   }, []);
+
+  // After listening ends with a transcript, open the preview harness.
+  useEffect(() => {
+    if (
+      !voice.isListening &&
+      voice.transcript.trim().length > 0 &&
+      !voice.error
+    ) {
+      setShowTranscript(true);
+    }
+  }, [voice.error, voice.isListening, voice.transcript]);
+
+  useEffect(() => {
+    if (voice.error === 'microphone_denied') {
+      setShowMicDenied(true);
+    }
+  }, [voice.error]);
 
   const gridCategories: GridCategory[] =
     taxonomyCategories.length > 0
@@ -98,11 +122,36 @@ export function DiscoverHomeScreen({navigation}: Props) {
   };
 
   const onVoicePress = () => {
-    Alert.alert(
-      'Voice search',
-      "Voice search is being completed in this release. For now, please type what you need below. Voice will be ready when Rodwork launches.",
-      [{text: 'OK', onPress: () => inputRef.current?.focus()}],
-    );
+    if (voice.isListening) {
+      voice.stopListening();
+      return;
+    }
+    setShowTranscript(false);
+    voice.startListening();
+  };
+
+  const onVoiceEditText = () => {
+    setQuery(voice.transcript.trim());
+    setShowTranscript(false);
+    voice.resetTranscript();
+    inputRef.current?.focus();
+  };
+
+  const onVoiceSearch = () => {
+    const q = voice.transcript.trim();
+    setShowTranscript(false);
+    voice.resetTranscript();
+    if (!q) {
+      return;
+    }
+    setQuery(q);
+    beginSearch({q});
+  };
+
+  const onVoiceCancel = () => {
+    setShowTranscript(false);
+    voice.resetTranscript();
+    voice.clearError();
   };
 
   const onSearch = () => {
@@ -192,15 +241,22 @@ export function DiscoverHomeScreen({navigation}: Props) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
           {/* Voice-first: mic is the top interactive anchor (M8.2 / M10 fix). */}
-          <View style={styles.voiceBlock}>
+          <View style={styles.voiceBlock} testID="voice-block">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Voice search. Tap to use voice."
+              accessibilityLabel={
+                voice.isListening
+                  ? 'Stop listening'
+                  : 'Voice search. Tap to use voice.'
+              }
               onPress={onVoicePress}
+              testID="voice-mic-button"
               style={[
                 styles.micOuter,
                 {
-                  borderColor: colors.brandCyan,
+                  borderColor: voice.isListening
+                    ? colors.danger
+                    : colors.brandCyan,
                   minHeight: 104,
                   minWidth: 104,
                   ...tokens.shadow.elevated,
@@ -209,26 +265,67 @@ export function DiscoverHomeScreen({navigation}: Props) {
               <View
                 style={[
                   styles.micInner,
-                  {backgroundColor: tokens.gradients.primaryButton.solid},
+                  {
+                    backgroundColor: voice.isListening
+                      ? colors.danger
+                      : tokens.gradients.primaryButton.solid,
+                  },
                 ]}>
                 <Text style={styles.micGlyph} accessible={false}>
-                  🎤
+                  {voice.isListening ? '⏹' : '🎤'}
                 </Text>
               </View>
             </Pressable>
-            <Text
-              style={[
-                styles.voiceLabel,
-                {
-                  color: colors.textPrimary,
-                  fontSize: tokens.typography.sizeMd,
-                },
-              ]}>
-              Tell us what service you need
-            </Text>
-            <Text style={[styles.voiceHint, {color: colors.textSecondary}]}>
-              Try: &apos;I need an electrician near me&apos;
-            </Text>
+            {voice.isListening ? (
+              <View style={styles.listeningRow} testID="voice-listening">
+                <Text
+                  style={[
+                    styles.voiceLabel,
+                    {color: colors.danger, fontSize: tokens.typography.sizeMd},
+                  ]}>
+                  Listening…
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Stop"
+                  onPress={() => voice.stopListening()}
+                  style={[
+                    styles.stopBtn,
+                    {
+                      borderColor: colors.danger,
+                      minHeight: tokens.touch.minTouch,
+                    },
+                  ]}
+                  testID="voice-stop">
+                  <Text style={{color: colors.danger, fontWeight: '700'}}>
+                    Stop
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
+                <Text
+                  style={[
+                    styles.voiceLabel,
+                    {
+                      color: colors.textPrimary,
+                      fontSize: tokens.typography.sizeMd,
+                    },
+                  ]}>
+                  Tell us what service you need
+                </Text>
+                <Text style={[styles.voiceHint, {color: colors.textSecondary}]}>
+                  Try: &apos;I need an electrician near me&apos;
+                </Text>
+              </>
+            )}
+            {voice.error && voice.error !== 'microphone_denied' ? (
+              <Text
+                style={{color: colors.danger, marginTop: 8, textAlign: 'center'}}
+                testID="voice-error">
+                {voice.errorMessage}
+              </Text>
+            ) : null}
           </View>
 
           <Text style={[styles.fieldLabel, {color: colors.textSecondary}]}>
@@ -399,6 +496,27 @@ export function DiscoverHomeScreen({navigation}: Props) {
         onClose={() => setPickerOpen(false)}
         onSelect={onAreaSelected}
       />
+
+      <VoiceTranscriptModal
+        visible={showTranscript}
+        transcript={voice.transcript}
+        onEditText={onVoiceEditText}
+        onSearch={onVoiceSearch}
+        onCancel={onVoiceCancel}
+      />
+
+      <VoicePermissionModal
+        visible={showMicDenied}
+        message={
+          voice.errorMessage ??
+          'Microphone access is needed for voice search. Please allow it in settings, or use the text search below.'
+        }
+        onClose={() => {
+          setShowMicDenied(false);
+          voice.clearError();
+          inputRef.current?.focus();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -429,6 +547,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   micGlyph: {fontSize: 40},
+  listeningRow: {
+    marginTop: 12,
+    alignItems: 'center',
+    gap: 10,
+  },
+  stopBtn: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   voiceLabel: {
     marginTop: 12,
     fontWeight: '600',

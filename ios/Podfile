@@ -17,6 +17,9 @@ end
 target 'RodworkApp' do
   config = use_native_modules!
 
+  # @react-native-voice/voice is autolinked via use_native_modules!
+  # (M10-voice Part A — device-native STT).
+
   use_react_native!(
     :path => config[:reactNativePath],
     # An absolute path to your application root.

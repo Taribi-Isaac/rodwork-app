@@ -80,3 +80,48 @@ jest.mock('react-native-keychain', () => {
     }),
   };
 });
+
+jest.mock('@react-native-voice/voice', () => {
+  const handlers = {};
+  return {
+    __esModule: true,
+    default: {
+      start: jest.fn(async () => {
+        handlers.onSpeechStart?.({});
+      }),
+      stop: jest.fn(async () => {
+        handlers.onSpeechEnd?.({});
+      }),
+      cancel: jest.fn(async () => {}),
+      destroy: jest.fn(async () => {}),
+      removeAllListeners: jest.fn(() => {
+        Object.keys(handlers).forEach(k => delete handlers[k]);
+      }),
+      isAvailable: jest.fn(async () => 1),
+      isRecognizing: jest.fn(async () => 0),
+      getSpeechRecognitionServices: jest.fn(async () => []),
+      set onSpeechStart(fn) {
+        handlers.onSpeechStart = fn;
+      },
+      set onSpeechEnd(fn) {
+        handlers.onSpeechEnd = fn;
+      },
+      set onSpeechResults(fn) {
+        handlers.onSpeechResults = fn;
+      },
+      set onSpeechPartialResults(fn) {
+        handlers.onSpeechPartialResults = fn;
+      },
+      set onSpeechError(fn) {
+        handlers.onSpeechError = fn;
+      },
+      set onSpeechRecognized(fn) {
+        handlers.onSpeechRecognized = fn;
+      },
+      set onSpeechVolumeChanged(fn) {
+        handlers.onSpeechVolumeChanged = fn;
+      },
+      __handlers: handlers,
+    },
+  };
+});
