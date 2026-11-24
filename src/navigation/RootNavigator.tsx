@@ -9,11 +9,20 @@ import {ProviderDetailScreen} from '../screens/ProviderDetailScreen';
 import {CallGateScreen} from '../screens/CallGateScreen';
 import {RecentContactsScreen} from '../screens/RecentContactsScreen';
 import {AccountScreen} from '../screens/AccountScreen';
+import {LoginPhoneScreen} from '../screens/auth/LoginPhoneScreen';
+import {LoginOtpScreen} from '../screens/auth/LoginOtpScreen';
 import {useTheme} from '../theme/ThemeProvider';
-import type {DiscoverStackParamList, RootTabParamList} from './types';
+import type {
+  AuthStackParamList,
+  DiscoverStackParamList,
+  RootStackParamList,
+  RootTabParamList,
+} from './types';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DiscoverStack = createNativeStackNavigator<DiscoverStackParamList>();
+const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function DiscoverStackNavigator() {
   const {colors} = useTheme();
@@ -48,53 +57,79 @@ function DiscoverStackNavigator() {
   );
 }
 
+function AuthStackNavigator() {
+  const {colors} = useTheme();
+  return (
+    <AuthStack.Navigator
+      screenOptions={{
+        headerShown: false,
+        contentStyle: {backgroundColor: colors.surface},
+      }}>
+      <AuthStack.Screen name="LoginPhone" component={LoginPhoneScreen} />
+      <AuthStack.Screen name="LoginOtp" component={LoginOtpScreen} />
+    </AuthStack.Navigator>
+  );
+}
+
 function TabIcon({label}: {label: string}) {
   return <Text style={{fontSize: 18}}>{label}</Text>;
 }
 
-export function RootNavigator() {
+function MainTabs() {
   const {colors} = useTheme();
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.brandDeepBlue,
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarStyle: {backgroundColor: colors.surface, minHeight: 56},
+      }}>
+      <Tab.Screen
+        name="Discover"
+        component={DiscoverStackNavigator}
+        options={{
+          title: 'Discover',
+          tabBarLabel: 'Discover',
+          tabBarIcon: () => <TabIcon label="🔍" />,
+          // TODO M10: replace emoji placeholders with real icon set
+        }}
+      />
+      <Tab.Screen
+        name="RecentContacts"
+        component={RecentContactsScreen}
+        options={{
+          title: 'Recent',
+          tabBarLabel: 'Recent',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="👤" />,
+        }}
+      />
+      <Tab.Screen
+        name="Account"
+        component={AccountScreen}
+        options={{
+          title: 'Account',
+          tabBarLabel: 'Account',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="⚙" />,
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
 
+export function RootNavigator() {
   return (
     <NavigationContainer>
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.brandDeepBlue,
-          tabBarInactiveTintColor: colors.textSecondary,
-          tabBarStyle: {backgroundColor: colors.surface, minHeight: 56},
-        }}>
-        <Tab.Screen
-          name="Discover"
-          component={DiscoverStackNavigator}
-          options={{
-            title: 'Discover',
-            tabBarLabel: 'Discover',
-            tabBarIcon: () => <TabIcon label="🔍" />,
-            // TODO M10: replace emoji placeholders with real icon set
-          }}
+      <RootStack.Navigator screenOptions={{headerShown: false}}>
+        <RootStack.Screen name="Main" component={MainTabs} />
+        <RootStack.Screen
+          name="Auth"
+          component={AuthStackNavigator}
+          options={{presentation: 'modal'}}
         />
-        <Tab.Screen
-          name="RecentContacts"
-          component={RecentContactsScreen}
-          options={{
-            title: 'Recent',
-            tabBarLabel: 'Recent',
-            headerShown: true,
-            tabBarIcon: () => <TabIcon label="👤" />,
-          }}
-        />
-        <Tab.Screen
-          name="Account"
-          component={AccountScreen}
-          options={{
-            title: 'Account',
-            tabBarLabel: 'Account',
-            headerShown: true,
-            tabBarIcon: () => <TabIcon label="⚙" />,
-          }}
-        />
-      </Tab.Navigator>
+      </RootStack.Navigator>
     </NavigationContainer>
   );
 }

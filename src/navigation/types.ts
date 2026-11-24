@@ -19,8 +19,18 @@ export type DiscoverStackParamList = {
   };
 };
 
+export type AuthStackParamList = {
+  LoginPhone: {initialPhone?: string} | undefined;
+  LoginOtp: {phone: string};
+};
+
 export type RootTabParamList = {
   Discover: undefined;
   RecentContacts: undefined;
   Account: undefined;
+};
+
+export type RootStackParamList = {
+  Main: undefined;
+  Auth: undefined | {screen?: keyof AuthStackParamList; params?: object};
 };

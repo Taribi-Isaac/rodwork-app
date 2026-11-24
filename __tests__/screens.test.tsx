@@ -4,23 +4,40 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import {NavigationContainer} from '@react-navigation/native';
 import {ThemeProvider} from '../src/theme/ThemeProvider';
+import {AuthProvider} from '../src/contexts/AuthContext';
 import {DiscoverHomeScreen} from '../src/screens/DiscoverHomeScreen';
 import {ResultsScreen} from '../src/screens/ResultsScreen';
 import {ProviderDetailScreen} from '../src/screens/ProviderDetailScreen';
 import {CallGateScreen} from '../src/screens/CallGateScreen';
 import {RecentContactsScreen} from '../src/screens/RecentContactsScreen';
 import {AccountScreen} from '../src/screens/AccountScreen';
+import {clearToken} from '../src/lib/secureToken';
 
 const nav = {
   navigate: jest.fn(),
   goBack: jest.fn(),
   setOptions: jest.fn(),
+  getParent: jest.fn(() => ({
+    navigate: jest.fn(),
+    getParent: jest.fn(() => ({navigate: jest.fn()})),
+  })),
 } as never;
 
 function wrap(node: React.ReactElement) {
-  return <ThemeProvider>{node}</ThemeProvider>;
+  return (
+    <NavigationContainer>
+      <ThemeProvider>
+        <AuthProvider>{node}</AuthProvider>
+      </ThemeProvider>
+    </NavigationContainer>
+  );
 }
+
+beforeEach(async () => {
+  await clearToken();
+});
 
 test('DiscoverHomeScreen renders with voice accessibility label', async () => {
   global.fetch = jest.fn().mockResolvedValue({

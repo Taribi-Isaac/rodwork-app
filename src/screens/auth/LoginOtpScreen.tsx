@@ -1,0 +1,314 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {CommonActions} from '@react-navigation/native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useAuth} from '../../contexts/AuthContext';
+import {
+  ApiAuthError,
+  ApiNetworkError,
+  ApiRateLimitError,
+  requestOtp,
+  verifyOtp,
+} from '../../lib/api';
+import {maskPhone} from '../../lib/phone';
+import type {AuthStackParamList} from '../../navigation/types';
+import {useTheme} from '../../theme/ThemeProvider';
+
+type Props = NativeStackScreenProps<AuthStackParamList, 'LoginOtp'>;
+
+const MAX_CLIENT_ATTEMPTS = 5;
+
+export function LoginOtpScreen({navigation, route}: Props) {
+  const {colors, tokens} = useTheme();
+  const {login} = useAuth();
+  const phone = route.params.phone;
+  const inputRef = useRef<TextInput>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => inputRef.current?.focus(), 250);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) {
+      return;
+    }
+    const id = setInterval(() => {
+      setResendCooldown(s => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resendCooldown]);
+
+  const finishAndLeave = () => {
+    // Clear auth stack so back does not return to OTP; land on Discover.
+    navigation.getParent()?.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Main',
+            state: {
+              routes: [
+                {
+                  name: 'Discover',
+                  state: {routes: [{name: 'DiscoverHome'}]},
+                },
+                {name: 'RecentContacts'},
+                {name: 'Account'},
+              ],
+              index: 0,
+            },
+          },
+        ],
+      }),
+    );
+  };
+
+  const onVerify = async () => {
+    if (code.trim().length !== 6 || loading) {
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const result = await verifyOtp(phone, code.trim());
+      await login(result.user.phone, result.user.id, result.token);
+      finishAndLeave();
+    } catch (err) {
+      if (err instanceof ApiAuthError) {
+        const nextFails = failedAttempts + 1;
+        setFailedAttempts(nextFails);
+        if (
+          err.attemptsRemaining === 0 ||
+          nextFails >= MAX_CLIENT_ATTEMPTS ||
+          err.message.includes('Too many incorrect')
+        ) {
+          setError(
+            'Too many incorrect attempts. Please request a new code.',
+          );
+          setCode('');
+          setTimeout(() => {
+            navigation.navigate('LoginPhone', {
+              initialPhone: phone.replace(/^\+\d{1,3}/, ''),
+            });
+          }, 800);
+        } else {
+          const left =
+            err.attemptsRemaining ?? MAX_CLIENT_ATTEMPTS - nextFails;
+          setError(
+            `That code is incorrect. ${left} attempts left. Check the SMS and try again.`,
+          );
+          setCode('');
+          inputRef.current?.focus();
+        }
+      } else if (err instanceof ApiRateLimitError) {
+        setError(
+          `Too many attempts. Please wait ${err.retryAfter} seconds, then try again.`,
+        );
+      } else if (err instanceof ApiNetworkError) {
+        setError(err.message);
+      } else {
+        setError("Couldn't verify. Check your internet and try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onResend = async () => {
+    if (resendCooldown > 0 || loading) {
+      return;
+    }
+    setError(null);
+    setCode('');
+    setLoading(true);
+    try {
+      await requestOtp(phone);
+      setResendCooldown(60);
+      setFailedAttempts(0);
+      inputRef.current?.focus();
+    } catch (err) {
+      if (err instanceof ApiRateLimitError) {
+        setError(
+          `Too many attempts. Please wait ${err.retryAfter} seconds, then try again.`,
+        );
+        setResendCooldown(err.retryAfter);
+      } else if (err instanceof ApiNetworkError) {
+        setError(err.message);
+      } else {
+        setError("Couldn't send a code. Check your internet and try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const canVerify = code.trim().length === 6 && !loading;
+
+  return (
+    <SafeAreaView
+      style={[styles.root, {backgroundColor: colors.surface}]}
+      edges={['top', 'left', 'right', 'bottom']}
+      testID="screen-LoginOtp">
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+          style={[styles.back, {minHeight: tokens.touch.minTouch}]}>
+          <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+            ← Back
+          </Text>
+        </Pressable>
+
+        <Text
+          style={[
+            styles.title,
+            {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
+          ]}>
+          Enter your code
+        </Text>
+        <Text style={[styles.subhead, {color: colors.textSecondary}]}>
+          We sent a 6-digit code to {maskPhone(phone)}. It expires in 10
+          minutes.
+        </Text>
+
+        <TextInput
+          ref={inputRef}
+          value={code}
+          onChangeText={text => {
+            setCode(text.replace(/\D/g, '').slice(0, 6));
+            setError(null);
+          }}
+          keyboardType="number-pad"
+          maxLength={6}
+          accessibilityLabel="One-time code"
+          placeholder="••••••"
+          placeholderTextColor={colors.textSecondary}
+          style={[
+            styles.input,
+            {
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              minHeight: tokens.touch.minTouch,
+            },
+          ]}
+          testID="otp-input"
+        />
+
+        {error ? (
+          <Text
+            style={{color: colors.danger, marginTop: 8}}
+            testID="login-otp-error">
+            {error}
+          </Text>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Verify"
+          disabled={!canVerify}
+          onPress={onVerify}
+          style={[
+            styles.primary,
+            {
+              backgroundColor: colors.brandDeepBlue,
+              minHeight: tokens.touch.minTouch,
+              opacity: canVerify ? 1 : 0.5,
+            },
+          ]}>
+          {loading ? (
+            <ActivityIndicator color={colors.textOnBrand} />
+          ) : (
+            <Text
+              style={{
+                color: colors.textOnBrand,
+                fontWeight: '700',
+                fontSize: 16,
+              }}>
+              Verify
+            </Text>
+          )}
+        </Pressable>
+
+        {error && error.includes("Couldn't") ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry verify"
+            onPress={onVerify}
+            style={[styles.linkBtn, {minHeight: tokens.touch.minTouch}]}>
+            <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+              Retry
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            resendCooldown > 0
+              ? `Resend in ${resendCooldown} seconds`
+              : "Didn't receive a code? Resend"
+          }
+          disabled={resendCooldown > 0 || loading}
+          onPress={onResend}
+          style={[styles.linkBtn, {minHeight: tokens.touch.minTouch}]}
+          testID="otp-resend">
+          <Text
+            style={{
+              color:
+                resendCooldown > 0 ? colors.textSecondary : colors.brandDeepBlue,
+              fontWeight: '600',
+            }}>
+            {resendCooldown > 0
+              ? `Resend in ${resendCooldown}s`
+              : "Didn't receive a code? Resend"}
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {flex: 1},
+  scroll: {padding: 24, paddingBottom: 40},
+  back: {justifyContent: 'center', marginBottom: 8},
+  title: {fontWeight: '700', marginBottom: 8},
+  subhead: {fontSize: 15, lineHeight: 22, marginBottom: 24},
+  input: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 24,
+    letterSpacing: 8,
+    textAlign: 'center',
+  },
+  primary: {
+    marginTop: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkBtn: {
+    marginTop: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -4,9 +4,12 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import {NavigationContainer} from '@react-navigation/native';
 import {ThemeProvider} from '../src/theme/ThemeProvider';
+import {AuthProvider} from '../src/contexts/AuthContext';
 import {DiscoverHomeScreen} from '../src/screens/DiscoverHomeScreen';
 import {ResultsScreen} from '../src/screens/ResultsScreen';
+import {clearToken} from '../src/lib/secureToken';
 
 const nav = {
   navigate: jest.fn(),
@@ -15,8 +18,19 @@ const nav = {
 } as never;
 
 function wrap(node: React.ReactElement) {
-  return <ThemeProvider>{node}</ThemeProvider>;
+  return (
+    <NavigationContainer>
+      <ThemeProvider>
+        <AuthProvider>{node}</AuthProvider>
+      </ThemeProvider>
+    </NavigationContainer>
+  );
 }
+
+beforeEach(async () => {
+  jest.useRealTimers();
+  await clearToken();
+});
 
 async function flush() {
   await ReactTestRenderer.act(async () => {
@@ -58,31 +72,36 @@ function mockTaxonomyOk() {
   }) as unknown as typeof fetch;
 }
 
-test('DiscoverHome renders categories from taxonomy hook', async () => {
-  mockTaxonomyOk();
-  const AsyncStorage = require('@react-native-async-storage/async-storage')
-    .default;
-  await AsyncStorage.clear();
+test(
+  'DiscoverHome renders categories from taxonomy hook',
+  async () => {
+    mockTaxonomyOk();
+    const AsyncStorage = require('@react-native-async-storage/async-storage')
+      .default;
+    await AsyncStorage.clear();
 
-  let tree: ReactTestRenderer.ReactTestRenderer;
-  await ReactTestRenderer.act(() => {
-    tree = ReactTestRenderer.create(
-      wrap(
-        <DiscoverHomeScreen
-          navigation={nav}
-          route={{key: 'd', name: 'DiscoverHome', params: undefined} as never}
-        />,
-      ),
-    );
-  });
-  await flush();
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => {
+      tree = ReactTestRenderer.create(
+        wrap(
+          <DiscoverHomeScreen
+            navigation={nav}
+            route={{key: 'd', name: 'DiscoverHome', params: undefined} as never}
+          />,
+        ),
+      );
+    });
+    await flush();
+    await flush();
 
-  expect(tree!.root.findByProps({testID: 'category-11'})).toBeTruthy();
-  expect(tree!.root.findByProps({testID: 'category-22'})).toBeTruthy();
-  expect(() =>
-    tree!.root.findByProps({testID: 'category-fallback-electrician'}),
-  ).toThrow();
-});
+    expect(tree!.root.findByProps({testID: 'category-11'})).toBeTruthy();
+    expect(tree!.root.findByProps({testID: 'category-22'})).toBeTruthy();
+    expect(() =>
+      tree!.root.findByProps({testID: 'category-fallback-electrician'}),
+    ).toThrow();
+  },
+  15000,
+);
 
 test('category tap navigates with numeric service_category_id', async () => {
   mockTaxonomyOk();

@@ -10,14 +10,15 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
-import {formatDistanceKm, getBearerToken} from '../lib/api';
+import {formatDistanceKm} from '../lib/api';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
 
 /**
- * M9 will wire Call:
+ * M9c will wire Call:
  * - POST /api/calls/authorize (with customer lat/lng)
  * - POST /api/calls/{authToken}/handoff → tel: URI → Linking.openURL
  * - deny → display provider_unavailable_label
@@ -26,8 +27,23 @@ type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
  */
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
+  const {isAuthenticated} = useAuth();
   const {provider} = route.params;
-  const authenticated = Boolean(getBearerToken());
+
+  const onCallPress = () => {
+    if (isAuthenticated) {
+      navigation.navigate('CallGate', {
+        providerName: provider.display_name ?? 'Provider',
+        providerId: provider.provider_id,
+      });
+      return;
+    }
+    // After login, return to ProviderDetail with the same provider;
+    // user must tap Call again (no auto-dial).
+    navigation.getParent()?.getParent()?.navigate('Auth', {
+      screen: 'LoginPhone',
+    });
+  };
 
   return (
     <SafeAreaView
@@ -58,16 +74,11 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             More about this provider coming soon
           </Text>
 
-          {authenticated ? (
+          {isAuthenticated ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Call provider"
-              onPress={() =>
-                navigation.navigate('CallGate', {
-                  providerName: provider.display_name ?? 'Provider',
-                  providerId: provider.provider_id,
-                })
-              }
+              onPress={onCallPress}
               style={[
                 styles.callBtn,
                 {
@@ -103,10 +114,30 @@ export function ProviderDetailScreen({navigation, route}: Props) {
                 }}>
                 Login to call
               </Text>
-              <Text style={{color: colors.textSecondary}}>
-                You&apos;ll be asked to verify your phone before calling. Coming
-                in the next update.
+              <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+                Verify your phone with a one-time code, then return here and tap
+                Call.
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Login to call"
+                onPress={onCallPress}
+                style={[
+                  styles.callBtn,
+                  {
+                    backgroundColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text
+                  style={{
+                    color: colors.textOnBrand,
+                    fontWeight: '700',
+                    fontSize: 16,
+                  }}>
+                  Login to call
+                </Text>
+              </Pressable>
             </View>
           )}
 
