@@ -47,11 +47,43 @@ adb reverse --list   # expect: tcp:8000 tcp:8000
 cd app && nvm use && npm run android
 ```
 
-**If `adb reverse` fails** (common on wireless ADB): set
-`DEV_API_BASE_URL_OVERRIDE` in `src/config/dev-override.ts` to
-`http://<Mac-LAN-IP>:8000` (see `.env.development.local` / example file).
-Update the IP when the Mac changes networks. **Do not commit** a real LAN IP —
-reset the override to `null` before committing.
+## API base URL override for physical device testing
+
+The app's API base URL is resolved at runtime by `resolveApiBaseUrl()` in
+`src/config/api.ts`.
+
+**Fallback chain (dev):**
+
+1. `src/config/dev-override.ts` (`DEV_API_BASE_URL_OVERRIDE`) — if set
+2. Android emulator → `http://10.0.2.2:8000`
+3. Android physical / iOS → `http://localhost:8000` (adb reverse path)
+4. Unknown → `http://localhost:8000`
+
+**To override for a physical device on the same WiFi** (when `adb reverse`
+is unavailable):
+
+1. Set `src/config/dev-override.ts` to your Mac's LAN IP, e.g.:
+   `export const DEV_API_BASE_URL_OVERRIDE = 'http://192.168.1.21:8000';`
+2. ALSO update `.env.development.local` (gitignored) to match, so future
+   devs see the same value (`API_BASE_URL=http://192.168.1.21:8000`).
+3. Rebuild: `npm run android`
+4. Reset `dev-override.ts` to `null` BEFORE committing.
+
+`.env.development.local` is **NOT** auto-injected into the JS bundle; it is
+a developer reference only. The runtime source of truth is
+`dev-override.ts`. Update the LAN IP when the Mac changes networks.
+
+## Common issues
+
+- **Icon / label still says RodworkApp after install:** uninstall the app
+  from the launcher, then reinstall via `npm run android` (Android may
+  cache the previous label).
+- **Network request fails (localhost unreachable):** check
+  `adb devices -l` shows the device. If using wireless ADB, it may have
+  dropped — reconnect with `adb connect <ip>:<port>`, then re-run
+  `adb reverse tcp:8000 tcp:8000`.
+- **USB cable not detected as data cable:** try a different cable.
+  Charge-only cables will not work for adb.
 
 ## Splash screen
 
