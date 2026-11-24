@@ -1,4 +1,18 @@
 import {API_BASE_URL} from '../config/api';
+import {
+  ApiAuthError,
+  ApiNetworkError,
+  ApiRateLimitError,
+  ApiValidationError,
+} from './apiErrors';
+
+export {
+  ApiAuthError,
+  ApiError,
+  ApiNetworkError,
+  ApiRateLimitError,
+  ApiValidationError,
+} from './apiErrors';
 
 export type ApiEnvelopeError = {
   status: 'error';
@@ -234,4 +248,185 @@ export function formatDistanceKm(km: number | null | undefined): string {
     return 'Less than 1 km away';
   }
   return `${km.toFixed(1)} km away`;
+}
+
+export type OtpRequestResponse = {
+  status?: string;
+  expires_in_seconds: number;
+};
+
+export type OtpVerifyResponse = {
+  token: string;
+  user: {
+    id: number;
+    phone: string;
+    account_status: string;
+  };
+};
+
+function parseRetryAfter(response: Response): number {
+  const header = response.headers?.get?.('Retry-After');
+  const parsed = header != null ? Number(header) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return Math.ceil(parsed);
+  }
+  return 60;
+}
+
+async function readJsonBody(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function envelopeMessage(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object') {
+    const message = (body as {message?: unknown}).message;
+    if (typeof message === 'string' && message.trim()) {
+      return message;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Request an SMS OTP. Does not log the phone number.
+ * Caller owns navigation / UX.
+ */
+export async function requestOtp(
+  phone: string,
+): Promise<OtpRequestResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/auth/otp/request`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({phone}),
+    });
+  } catch {
+    throw new ApiNetworkError(
+      "Couldn't connect. Check your internet and try again.",
+    );
+  }
+
+  const body = await readJsonBody(response);
+
+  if (response.status === 429) {
+    throw new ApiRateLimitError(parseRetryAfter(response));
+  }
+
+  if (response.status === 422) {
+    throw new ApiValidationError(
+      envelopeMessage(
+        body,
+        'That phone number does not look right. Check the digits and try again.',
+      ),
+    );
+  }
+
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      "Couldn't send a code. Check your internet and try again.",
+    );
+  }
+
+  const data = body as Partial<OtpRequestResponse> | null;
+  if (
+    !data ||
+    typeof data.expires_in_seconds !== 'number' ||
+    !Number.isFinite(data.expires_in_seconds)
+  ) {
+    throw new ApiNetworkError(
+      "Couldn't send a code. Check your internet and try again.",
+    );
+  }
+
+  return {expires_in_seconds: data.expires_in_seconds, status: data.status};
+}
+
+/**
+ * Verify OTP and return token + user. Does NOT store the token —
+ * caller must call saveToken / AuthContext.login.
+ */
+export async function verifyOtp(
+  phone: string,
+  code: string,
+): Promise<OtpVerifyResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/auth/otp/verify`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({phone, code}),
+    });
+  } catch {
+    throw new ApiNetworkError(
+      "Couldn't verify. Check your internet and try again.",
+    );
+  }
+
+  const body = await readJsonBody(response);
+
+  if (response.status === 429) {
+    throw new ApiRateLimitError(parseRetryAfter(response));
+  }
+
+  // Backend uses 422 for wrong/exhausted codes; also accept 401.
+  if (response.status === 401 || response.status === 422) {
+    const codeName =
+      body && typeof body === 'object'
+        ? String((body as {code?: unknown}).code ?? '')
+        : '';
+    if (codeName === 'otp_attempts_exhausted') {
+      throw new ApiAuthError(
+        'Too many incorrect attempts. Please request a new code.',
+        0,
+      );
+    }
+    const attemptsRaw =
+      body && typeof body === 'object'
+        ? (body as {attempts_remaining?: unknown}).attempts_remaining
+        : undefined;
+    const attemptsRemaining =
+      typeof attemptsRaw === 'number' ? attemptsRaw : undefined;
+    throw new ApiAuthError(
+      'That code is incorrect. Please try again.',
+      attemptsRemaining,
+    );
+  }
+
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      "Couldn't verify. Check your internet and try again.",
+    );
+  }
+
+  const data = body as Partial<OtpVerifyResponse> | null;
+  if (
+    !data ||
+    typeof data.token !== 'string' ||
+    !data.user ||
+    typeof data.user.id !== 'number'
+  ) {
+    throw new ApiNetworkError(
+      "Couldn't verify. Check your internet and try again.",
+    );
+  }
+
+  return {
+    token: data.token,
+    user: {
+      id: data.user.id,
+      phone: String(data.user.phone ?? phone),
+      account_status: String(data.user.account_status ?? 'active'),
+    },
+  };
 }

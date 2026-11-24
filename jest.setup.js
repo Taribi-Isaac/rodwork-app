@@ -61,9 +61,22 @@ jest.mock('react-native-bootsplash', () => ({
   },
 }));
 
-jest.mock('react-native-keychain', () => ({
-  __esModule: true,
-  setGenericPassword: jest.fn(async () => true),
-  getGenericPassword: jest.fn(async () => false),
-  resetGenericPassword: jest.fn(async () => true),
-}));
+jest.mock('react-native-keychain', () => {
+  let store = null;
+  return {
+    __esModule: true,
+    ACCESSIBLE: {
+      AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY:
+        'AccessibleAfterFirstUnlockThisDeviceOnly',
+    },
+    setGenericPassword: jest.fn(async (username, password) => {
+      store = {username, password, service: 'com.rodworkapp.auth'};
+      return {service: 'com.rodworkapp.auth', storage: 'mock'};
+    }),
+    getGenericPassword: jest.fn(async () => store ?? false),
+    resetGenericPassword: jest.fn(async () => {
+      store = null;
+      return true;
+    }),
+  };
+});
