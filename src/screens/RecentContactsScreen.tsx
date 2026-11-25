@@ -1,10 +1,12 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import {ReviewModal} from '../components/ReviewModal';
 import {useTheme} from '../theme/ThemeProvider';
 import {
   loadRecentContacts,
+  markRecentContactReviewed,
   type RecentContact,
 } from '../lib/recentContacts';
 import type {RootTabParamList} from '../navigation/types';
@@ -28,6 +30,7 @@ export function RecentContactsScreen({navigation}: Props = {}) {
   const {colors, tokens} = useTheme();
   const [rows, setRows] = useState<RecentContact[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<RecentContact | null>(null);
 
   const refresh = useCallback(() => {
     loadRecentContacts().then(list => {
@@ -73,32 +76,55 @@ export function RecentContactsScreen({navigation}: Props = {}) {
           keyExtractor={item => String(item.providerId)}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={{height: 10}} />}
-          renderItem={({item}) => (
-            <View
-              style={[
-                styles.card,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  minHeight: tokens.touch.minTouch,
-                  ...tokens.shadow.soft,
-                },
-              ]}
-              testID={`recent-${item.providerId}`}>
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  fontWeight: '700',
-                  fontSize: tokens.typography.sizeMd,
-                }}
-                numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={{color: colors.textSecondary, fontSize: 13}}>
-                Viewed {formatViewedAt(item.lastViewedAt)}
-              </Text>
-            </View>
-          )}
+          renderItem={({item}) => {
+            const canReview =
+              typeof item.contactReferenceId === 'number' && !item.reviewed;
+            return (
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    minHeight: tokens.touch.minTouch,
+                    ...tokens.shadow.soft,
+                  },
+                ]}
+                testID={`recent-${item.providerId}`}>
+                <Text
+                  style={{
+                    color: colors.textPrimary,
+                    fontWeight: '700',
+                    fontSize: tokens.typography.sizeMd,
+                  }}
+                  numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={{color: colors.textSecondary, fontSize: 13}}>
+                  Viewed {formatViewedAt(item.lastViewedAt)}
+                </Text>
+                {canReview ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Leave a Review"
+                    testID={`leave-review-${item.providerId}`}
+                    onPress={() => setReviewTarget(item)}
+                    style={[
+                      styles.reviewBtn,
+                      {
+                        borderColor: colors.brandDeepBlue,
+                        minHeight: tokens.touch.minTouch,
+                      },
+                    ]}>
+                    <Text
+                      style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                      Leave a Review
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          }}
           ListEmptyComponent={
             !loaded ? (
               <Text style={{color: colors.textSecondary, padding: 16}}>
@@ -108,6 +134,21 @@ export function RecentContactsScreen({navigation}: Props = {}) {
           }
         />
       )}
+
+      {reviewTarget?.contactReferenceId != null ? (
+        <ReviewModal
+          visible
+          providerId={reviewTarget.providerId}
+          providerName={reviewTarget.name}
+          contactReferenceId={reviewTarget.contactReferenceId}
+          onClose={() => setReviewTarget(null)}
+          onSubmitted={() => {
+            markRecentContactReviewed(reviewTarget.providerId).catch(() => {});
+            setReviewTarget(null);
+            refresh();
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -134,6 +175,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 4,
+  },
+  reviewBtn: {
+    marginTop: 10,
+    borderWidth: 2,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   empty: {
     flex: 1,

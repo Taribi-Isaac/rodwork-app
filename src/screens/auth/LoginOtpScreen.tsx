@@ -65,6 +65,7 @@ function leaveAfterLogin(
                 {name: 'ProviderHome'},
                 {name: 'ProviderProfile'},
                 {name: 'ProviderAvailability'},
+                {name: 'ProviderReviews'},
                 {name: 'Account'},
               ],
               index: 0,

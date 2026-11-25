@@ -7,6 +7,8 @@ export type RecentContact = {
   providerId: number;
   name: string;
   lastViewedAt: string;
+  contactReferenceId?: number;
+  reviewed?: boolean;
 };
 
 function isRecentContact(value: unknown): value is RecentContact {
@@ -47,14 +49,21 @@ export async function loadRecentContacts(): Promise<RecentContact[]> {
 export async function recordRecentContact(input: {
   providerId: number;
   name: string;
+  contactReferenceId?: number;
+  reviewed?: boolean;
 }): Promise<RecentContact[]> {
   const now = new Date().toISOString();
   const existing = await loadRecentContacts();
+  const previous = existing.find(row => row.providerId === input.providerId);
   const next: RecentContact[] = [
     {
       providerId: input.providerId,
       name: input.name,
       lastViewedAt: now,
+      contactReferenceId:
+        input.contactReferenceId ?? previous?.contactReferenceId,
+      reviewed:
+        input.reviewed !== undefined ? input.reviewed : previous?.reviewed,
     },
     ...existing.filter(row => row.providerId !== input.providerId),
   ].slice(0, RECENT_CONTACTS_LIMIT);
@@ -65,6 +74,20 @@ export async function recordRecentContact(input: {
     // Storage failures must not block ProviderDetail.
   }
   return next;
+}
+
+export async function markRecentContactReviewed(
+  providerId: number,
+): Promise<void> {
+  const existing = await loadRecentContacts();
+  const next = existing.map(row =>
+    row.providerId === providerId ? {...row, reviewed: true} : row,
+  );
+  try {
+    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
 }
 
 export async function clearRecentContacts(): Promise<void> {

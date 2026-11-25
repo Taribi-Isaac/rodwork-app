@@ -911,3 +911,60 @@ export async function postLocation(
     }),
   });
 }
+
+export type ReviewPayload = {
+  id: number;
+  rating: number;
+  text: string | null;
+  provider_response: string | null;
+  created_at: string | null;
+  customer_name_masked: string;
+};
+
+export type ProviderReviewsResponse = {
+  data: ReviewPayload[];
+  average_rating: number | null;
+  total: number;
+  current_page: number;
+  last_page: number;
+  per_page: number;
+};
+
+export async function createReview(input: {
+  provider_id: number;
+  contact_reference_id: number;
+  rating: number;
+  text?: string | null;
+}): Promise<ApiResult<{review: ReviewPayload}>> {
+  return apiRequest<{review: ReviewPayload}>('/api/reviews', {
+    method: 'POST',
+    body: JSON.stringify({
+      provider_id: input.provider_id,
+      contact_reference_id: input.contact_reference_id,
+      rating: input.rating,
+      text: input.text ?? null,
+    }),
+  });
+}
+
+export async function fetchProviderReviews(
+  providerId: number,
+  perPage: number = 20,
+): Promise<ApiResult<ProviderReviewsResponse>> {
+  return apiRequest<ProviderReviewsResponse>(
+    `/api/providers/${providerId}/reviews?per_page=${perPage}`,
+  );
+}
+
+export async function respondToReview(
+  reviewId: number,
+  responseText: string,
+): Promise<ApiResult<{review: ReviewPayload}>> {
+  return apiRequest<{review: ReviewPayload}>(
+    `/api/provider/reviews/${reviewId}/response`,
+    {
+      method: 'POST',
+      body: JSON.stringify({response_text: responseText}),
+    },
+  );
+}

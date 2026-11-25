@@ -42,6 +42,7 @@ export type RootTabParamList = {
   ProviderHome: undefined;
   ProviderProfile: undefined;
   ProviderAvailability: undefined;
+  ProviderReviews: undefined;
 };
 
 export type RootStackParamList = {

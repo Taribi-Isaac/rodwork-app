@@ -35,6 +35,8 @@ import {
   setManualLocation,
   type SearchLocation,
 } from '../lib/location';
+import {savePendingReview} from '../lib/pendingReview';
+import {recordRecentContact} from '../lib/recentContacts';
 import type {DiscoverStackParamList} from '../navigation/types';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -235,6 +237,18 @@ export function CallGateScreen({navigation, route}: Props) {
       // Honest fallback first; AppState may refine after the user returns.
       reportHandoffOutcome(handoff.handoff_token, 'unknown');
       detectOutcome(handoff.handoff_token).catch(() => {});
+      // Queue a review prompt for when the customer returns from the dialer.
+      savePendingReview({
+        providerId,
+        providerName,
+        contactReferenceId,
+      }).catch(() => {});
+      recordRecentContact({
+        providerId,
+        name: providerName,
+        contactReferenceId,
+        reviewed: false,
+      }).catch(() => {});
       navigation.popToTop();
     } catch (err) {
       if (err instanceof ApiValidationError && err.code === 'location_required') {

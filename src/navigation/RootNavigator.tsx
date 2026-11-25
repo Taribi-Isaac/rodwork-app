@@ -12,9 +12,11 @@ import {RecentContactsScreen} from '../screens/RecentContactsScreen';
 import {AccountScreen} from '../screens/AccountScreen';
 import {LoginPhoneScreen} from '../screens/auth/LoginPhoneScreen';
 import {LoginOtpScreen} from '../screens/auth/LoginOtpScreen';
+import {PendingReviewHost} from '../components/PendingReviewHost';
 import {ProviderHomeScreen} from '../screens/provider/ProviderHomeScreen';
 import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
 import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
+import {ProviderReviewsScreen} from '../screens/provider/ProviderReviewsScreen';
 import {useTheme} from '../theme/ThemeProvider';
 import type {
   AuthStackParamList,
@@ -162,6 +164,16 @@ function ProviderTabs() {
         }}
       />
       <Tab.Screen
+        name="ProviderReviews"
+        component={ProviderReviewsScreen}
+        options={{
+          title: 'Reviews',
+          tabBarLabel: 'Reviews',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="★" />,
+        }}
+      />
+      <Tab.Screen
         name="Account"
         component={AccountScreen}
         options={{
@@ -191,6 +203,7 @@ export function RootNavigator() {
           options={{presentation: 'modal'}}
         />
       </RootStack.Navigator>
+      <PendingReviewHost />
     </NavigationContainer>
   );
 }
