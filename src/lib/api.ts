@@ -251,6 +251,7 @@ export type VoiceSearchResponse = {
   parsed_lng: number;
   parsed_area_label: string;
   service_category_id?: number | null;
+  use_gps?: boolean;
   providers: DiscoveryProvider[];
 };
 

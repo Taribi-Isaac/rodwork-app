@@ -10,7 +10,6 @@ import {AuthProvider} from '../src/contexts/AuthContext';
 import {DiscoverHomeScreen} from '../src/screens/DiscoverHomeScreen';
 import {clearToken} from '../src/lib/secureToken';
 import * as api from '../src/lib/api';
-import * as location from '../src/lib/location';
 
 const mockVoiceState = {
   isListening: false,
@@ -36,16 +35,19 @@ jest.mock('../src/lib/api', () => {
   };
 });
 
+const mockLoadCachedSearchLocation = jest.fn(async () => ({
+  lat: 6.524,
+  lng: 3.379,
+  source: 'cached' as const,
+  areaLabel: 'Lagos',
+}));
+
 jest.mock('../src/lib/location', () => {
   const actual = jest.requireActual('../src/lib/location');
   return {
     ...actual,
-    loadCachedSearchLocation: jest.fn(async () => ({
-      lat: 6.524,
-      lng: 3.379,
-      source: 'cached',
-      areaLabel: 'Lagos',
-    })),
+    loadCachedSearchLocation: (...args: unknown[]) =>
+      mockLoadCachedSearchLocation(...args),
   };
 });
 
@@ -72,9 +74,16 @@ function wrap(node: React.ReactElement) {
 beforeEach(async () => {
   await clearToken();
   nav.navigate.mockClear();
+  (api.searchByVoice as jest.Mock).mockClear();
   mockVoiceState.transcript = 'electrician in yaba';
   mockVoiceState.isListening = false;
   mockVoiceState.error = null;
+  mockLoadCachedSearchLocation.mockResolvedValue({
+    lat: 6.524,
+    lng: 3.379,
+    source: 'cached',
+    areaLabel: 'Lagos',
+  });
   (api.searchByVoice as jest.Mock).mockResolvedValue({
     ok: true,
     status: 200,
@@ -84,6 +93,7 @@ beforeEach(async () => {
       parsed_lng: 3.3711,
       parsed_area_label: 'Yaba',
       service_category_id: 1,
+      use_gps: false,
       providers: [],
     },
   });
@@ -143,7 +153,43 @@ test('voice Search navigates to Results with parsed Electrician / Yaba params', 
       areaLabel: 'Yaba',
     }),
   );
-  expect(location.loadCachedSearchLocation).toHaveBeenCalled();
+  expect(mockLoadCachedSearchLocation).toHaveBeenCalled();
+});
+
+test('voice Search with no location opens AreaPicker (does not call API yet)', async () => {
+  mockLoadCachedSearchLocation.mockResolvedValue(null as never);
+  mockVoiceState.transcript = 'abeg find me a plumber around me';
+
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(
+      wrap(
+        <DiscoverHomeScreen
+          navigation={nav}
+          route={{key: 'd', name: 'DiscoverHome', params: undefined} as never}
+        />,
+      ),
+    );
+  });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await ReactTestRenderer.act(async () => {
+    await tree!.root
+      .findByProps({accessibilityLabel: 'Search with voice result'})
+      .props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(api.searchByVoice).not.toHaveBeenCalled();
+  expect(
+    tree!.root.findByProps({testID: 'area-picker-modal'}).props.visible,
+  ).toBe(true);
+  expect(nav.navigate).not.toHaveBeenCalled();
 });
 
 test('voice Search falls back to raw transcript when API fails', async () => {

@@ -87,7 +87,8 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onClose}>
+      onRequestClose={onClose}
+      testID="area-picker-modal">
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

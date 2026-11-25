@@ -202,10 +202,10 @@ export function DiscoverHomeScreen({navigation}: Props) {
       runVoiceIntentSearch(location, transcript);
       return;
     }
-    // Need an area first; resume voice search after location is chosen.
+    // No GPS/manual area yet — force AreaPicker, then resume voice search.
     setPendingVoiceTranscript(transcript);
     setShowTranscript(false);
-    setPromptOpen(true);
+    setPickerOpen(true);
   };
 
   const onVoiceCancel = () => {
