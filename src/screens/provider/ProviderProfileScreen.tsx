@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,16 +8,23 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useFocusEffect} from '@react-navigation/native';
 import {useTaxonomy} from '../../hooks/useTaxonomy';
 import {
   getProviderOnboardingState,
   listProviderCoverage,
+  setCoverage,
   startProviderOnboarding,
   type ProviderCoverageArea,
   type ProviderOnboardingProfile,
 } from '../../lib/api';
+import {
+  getCurrentLocation,
+  requestLocationPermission,
+} from '../../lib/location';
+import {formatRadiusKmLabel} from '../../lib/providerGps';
 import {useTheme} from '../../theme/ThemeProvider';
+
+const RADIUS_OPTIONS_M = [5000, 10000, 15000, 25000];
 
 export function ProviderProfileScreen() {
   const {colors, tokens} = useTheme();
@@ -25,9 +32,12 @@ export function ProviderProfileScreen() {
   const [profile, setProfile] = useState<ProviderOnboardingProfile | null>(
     null,
   );
-  const [coverage, setCoverage] = useState<ProviderCoverageArea[]>([]);
+  const [coverage, setCoverageState] = useState<ProviderCoverageArea[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [updatingRadius, setUpdatingRadius] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,9 +55,9 @@ export function ProviderProfileScreen() {
 
       const areas = await listProviderCoverage();
       if (areas.ok) {
-        setCoverage(areas.data.coverage ?? []);
+        setCoverageState(areas.data.coverage ?? []);
       } else {
-        setCoverage([]);
+        setCoverageState([]);
       }
     } catch {
       setError('Could not load your profile.');
@@ -56,11 +66,9 @@ export function ProviderProfileScreen() {
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      load().catch(() => {});
-    }, [load]),
-  );
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
 
   const categoryName = (id: number | null) => {
     if (id == null) {
@@ -69,6 +77,11 @@ export function ProviderProfileScreen() {
     return categories.find(c => c.id === id)?.name ?? `Service #${id}`;
   };
 
+  const activeRadius = coverage.find(
+    area => area.is_active && area.area_type === 'radius' && area.radius_meters,
+  );
+  const hasCoverage = coverage.some(area => area.is_active);
+
   const serviceIds = Array.from(
     new Set(
       coverage
@@ -76,6 +89,34 @@ export function ProviderProfileScreen() {
         .filter((id): id is number => typeof id === 'number'),
     ),
   );
+
+  const applyRadius = async (radiusMeters: number) => {
+    setSaving(true);
+    setError(null);
+    setToast(null);
+    try {
+      const permission = await requestLocationPermission();
+      if (permission !== 'granted') {
+        setError('Allow location access to set where you serve.');
+        return;
+      }
+      const coords = await getCurrentLocation();
+      if (!coords) {
+        setError('Could not read your location. Try again outdoors.');
+        return;
+      }
+      const result = await setCoverage(radiusMeters, coords.lat, coords.lng);
+      if (!result.ok) {
+        setError(result.error.message);
+        return;
+      }
+      setToast(`You now serve a ${formatRadiusKmLabel(radiusMeters)} area.`);
+      setUpdatingRadius(false);
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -132,10 +173,7 @@ export function ProviderProfileScreen() {
           <View style={styles.badgeRow}>
             {profile?.is_mobile ? (
               <View
-                style={[
-                  styles.badge,
-                  {backgroundColor: colors.brandDeepBlue},
-                ]}
+                style={[styles.badge, {backgroundColor: colors.brandDeepBlue}]}
                 testID="mobile-provider-badge">
                 <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
                   Mobile Provider
@@ -158,17 +196,14 @@ export function ProviderProfileScreen() {
               </Text>
             ) : null}
           </View>
-          <Text style={{color: colors.textSecondary, marginTop: 8}}>
-            Editing services and coverage arrives in the next update.
-          </Text>
         </View>
 
         <Text style={[styles.section, {color: colors.textPrimary}]}>
           Services
         </Text>
         {serviceIds.length === 0 ? (
-          <Text style={{color: colors.textSecondary}}>
-            No services linked yet. Add coverage to choose services.
+          <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+            No services linked yet. Coverage can cover all services for now.
           </Text>
         ) : (
           serviceIds.map(id => (
@@ -183,48 +218,152 @@ export function ProviderProfileScreen() {
         <Text style={[styles.section, {color: colors.textPrimary}]}>
           Coverage
         </Text>
-        {coverage.length === 0 ? (
-          <Text style={{color: colors.textSecondary}}>
-            No coverage areas yet.
-          </Text>
+
+        {!hasCoverage || updatingRadius ? (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+              },
+            ]}
+            testID="coverage-setup-card">
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '800',
+                fontSize: 18,
+                marginBottom: 8,
+              }}>
+              Where do you serve?
+            </Text>
+            <Text style={{color: colors.textSecondary, marginBottom: 14}}>
+              We use your current location as the centre of your service area.
+            </Text>
+            <View style={styles.radiusRow}>
+              {RADIUS_OPTIONS_M.map(meters => {
+                const label = formatRadiusKmLabel(meters);
+                return (
+                  <Pressable
+                    key={meters}
+                    testID={`coverage-radius-${meters}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    disabled={saving}
+                    onPress={() => {
+                      applyRadius(meters).catch(() => {});
+                    }}
+                    style={[
+                      styles.radiusBtn,
+                      {
+                        borderColor: colors.brandDeepBlue,
+                        backgroundColor: colors.surface,
+                        minHeight: tokens.touch.minTouch,
+                        opacity: saving ? 0.6 : 1,
+                      },
+                    ]}>
+                    <Text
+                      style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {updatingRadius ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel"
+                onPress={() => setUpdatingRadius(false)}
+                style={{marginTop: 8, alignItems: 'center', padding: 8}}>
+                <Text style={{color: colors.textSecondary}}>Cancel</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : (
-          coverage.map(area => (
-            <View
-              key={area.id}
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+              },
+            ]}
+            testID="coverage-summary-card">
+            <Text style={{color: colors.textPrimary, fontWeight: '700'}}>
+              {activeRadius?.radius_meters
+                ? `Serving a ${formatRadiusKmLabel(activeRadius.radius_meters)} radius around your current location`
+                : 'You have an active coverage area.'}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Update Radius"
+              onPress={() => setUpdatingRadius(true)}
               style={[
-                styles.area,
+                styles.updateBtn,
                 {
-                  borderColor: colors.border,
-                  backgroundColor: colors.surfaceMuted,
+                  backgroundColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
                 },
               ]}>
-              <Text style={{color: colors.textPrimary, fontWeight: '700'}}>
-                {area.named_area || area.area_type}
-                {!area.is_active ? ' (inactive)' : ''}
+              <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                Update Radius
               </Text>
-              <Text style={{color: colors.textSecondary, marginTop: 4}}>
-                {categoryName(area.service_category_id)}
-                {area.radius_meters
-                  ? ` · ${area.radius_meters}m radius`
-                  : ''}
-              </Text>
-            </View>
-          ))
+            </Pressable>
+          </View>
         )}
+
+        {coverage.length > 0 ? (
+          <View style={{marginTop: 12}}>
+            {coverage.map(area => (
+              <View
+                key={area.id}
+                style={[
+                  styles.area,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surface,
+                  },
+                ]}>
+                <Text style={{color: colors.textPrimary, fontWeight: '700'}}>
+                  {area.named_area || area.area_type}
+                  {!area.is_active ? ' (inactive)' : ''}
+                </Text>
+                <Text style={{color: colors.textSecondary, marginTop: 4}}>
+                  {categoryName(area.service_category_id)}
+                  {area.radius_meters
+                    ? ` · ${formatRadiusKmLabel(area.radius_meters)}`
+                    : ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
+
+      {toast ? (
+        <View
+          style={[styles.toast, {backgroundColor: colors.brandDeepBlue}]}
+          testID="coverage-success-toast">
+          <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+            {toast}
+          </Text>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  content: {padding: 24, paddingBottom: 40},
+  content: {padding: 24, paddingBottom: 80},
   title: {fontWeight: '700', marginBottom: 16},
   card: {
     borderWidth: 1,
     borderRadius: 16,
     padding: 16,
-    marginBottom: 24,
+    marginBottom: 16,
   },
   badgeRow: {
     flexDirection: 'row',
@@ -243,10 +382,37 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 8,
   },
+  radiusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  radiusBtn: {
+    borderWidth: 2,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 72,
+  },
+  updateBtn: {
+    marginTop: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   area: {
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
+  },
+  toast: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    bottom: 24,
+    borderRadius: 12,
+    padding: 14,
   },
 });

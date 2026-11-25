@@ -831,10 +831,83 @@ export async function putProviderAvailability(
   );
 }
 
+/** Alias used by provider availability UI (M12b). */
+export async function updateAvailability(
+  isAvailable: boolean,
+  unavailableReason?: string,
+): Promise<ApiResult<ProviderAvailabilityResponse>> {
+  return putProviderAvailability(isAvailable, unavailableReason);
+}
+
 export async function listProviderCoverage(
   limit: number = 20,
 ): Promise<ApiResult<{coverage: ProviderCoverageArea[]}>> {
   return apiRequest<{coverage: ProviderCoverageArea[]}>(
     `/api/provider/coverage?limit=${limit}`,
   );
+}
+
+/**
+ * Create or update an active radius coverage using the provider's current
+ * lat/lng as the centroid.
+ */
+export async function setCoverage(
+  radiusMeters: number,
+  lat: number,
+  lng: number,
+): Promise<ApiResult<{coverage: ProviderCoverageArea}>> {
+  const payload = {
+    area_type: 'radius' as const,
+    centroid_lat: lat,
+    centroid_lng: lng,
+    radius_meters: radiusMeters,
+  };
+
+  const listed = await listProviderCoverage(50);
+  const existing =
+    listed.ok
+      ? listed.data.coverage.find(
+          area => area.is_active && area.area_type === 'radius',
+        )
+      : undefined;
+
+  if (existing) {
+    return apiRequest<{coverage: ProviderCoverageArea}>(
+      `/api/provider/coverage/${existing.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  return apiRequest<{coverage: ProviderCoverageArea}>(
+    '/api/provider/coverage',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export type ProviderLocationResponse = {
+  observed?: boolean;
+  [key: string]: unknown;
+};
+
+/** Foreground GPS ping for mobile providers. */
+export async function postLocation(
+  lat: number,
+  lng: number,
+  accuracyMeters?: number | null,
+): Promise<ApiResult<ProviderLocationResponse>> {
+  return apiRequest<ProviderLocationResponse>('/api/provider/location', {
+    method: 'POST',
+    body: JSON.stringify({
+      lat,
+      lng,
+      ...(accuracyMeters != null ? {accuracy_meters: accuracyMeters} : {}),
+      captured_at: new Date().toISOString(),
+    }),
+  });
 }

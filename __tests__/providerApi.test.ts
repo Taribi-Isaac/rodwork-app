@@ -7,8 +7,11 @@ import {
   getProviderAvailability,
   getProviderOnboardingState,
   listProviderCoverage,
+  postLocation,
   putProviderAvailability,
+  setCoverage,
   startProviderOnboarding,
+  updateAvailability,
 } from '../src/lib/api';
 
 describe('provider API wrappers', () => {
@@ -133,5 +136,64 @@ describe('provider API wrappers', () => {
       ok: true,
     });
     await expect(listProviderCoverage()).resolves.toMatchObject({ok: true});
+  });
+
+  test('updateAvailability, setCoverage, and postLocation send auth bodies', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          is_available: true,
+          unavailable_reason: null,
+          label: 'Available',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({coverage: []}),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({
+          coverage: {
+            id: 1,
+            area_type: 'radius',
+            radius_meters: 5000,
+            is_active: true,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({observed: true}),
+      });
+
+    await expect(updateAvailability(true)).resolves.toMatchObject({ok: true});
+    await expect(setCoverage(5000, 6.45, 3.39)).resolves.toMatchObject({
+      ok: true,
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/provider/coverage'),
+      expect.objectContaining({method: 'POST'}),
+    );
+    const coverageBody = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[2][1].body,
+    );
+    expect(coverageBody).toMatchObject({
+      area_type: 'radius',
+      radius_meters: 5000,
+      centroid_lat: 6.45,
+      centroid_lng: 3.39,
+    });
+
+    await expect(postLocation(6.45, 3.39)).resolves.toMatchObject({ok: true});
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/provider/location'),
+      expect.objectContaining({method: 'POST'}),
+    );
   });
 });

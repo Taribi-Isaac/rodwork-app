@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -7,16 +7,20 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useFocusEffect} from '@react-navigation/native';
+import {
+  OfflineReasonModal,
+  type OfflineReasonChoice,
+} from '../../components/OfflineReasonModal';
 import {
   getProviderAvailability,
-  putProviderAvailability,
+  updateAvailability,
   type ProviderAvailabilityResponse,
 } from '../../lib/api';
+import {offlineReasonCode} from '../../lib/providerGps';
 import {useTheme} from '../../theme/ThemeProvider';
 
 /**
- * M12 Part A: availability toggle only. Live GPS lands in Part B.
+ * Availability tab — toggle + offline reason. GPS lives on Provider Home.
  */
 export function ProviderAvailabilityScreen() {
   const {colors, tokens} = useTheme();
@@ -25,6 +29,7 @@ export function ProviderAvailabilityScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [reasonModalOpen, setReasonModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,22 +44,41 @@ export function ProviderAvailabilityScreen() {
     setLoading(false);
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      load().catch(() => {});
-    }, [load]),
-  );
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
 
-  const onToggle = async (next: boolean) => {
+  const goOnline = async () => {
     setToggling(true);
     setError(null);
-    const result = await putProviderAvailability(next, next ? null : 'paused');
+    const result = await updateAvailability(true);
     if (!result.ok) {
       setError(result.error.message);
     } else {
       setAvailability(result.data);
     }
     setToggling(false);
+  };
+
+  const goOffline = async (choice: OfflineReasonChoice) => {
+    setReasonModalOpen(false);
+    setToggling(true);
+    setError(null);
+    const result = await updateAvailability(false, offlineReasonCode(choice));
+    if (!result.ok) {
+      setError(result.error.message);
+    } else {
+      setAvailability(result.data);
+    }
+    setToggling(false);
+  };
+
+  const onToggle = (next: boolean) => {
+    if (next) {
+      goOnline().catch(() => {});
+      return;
+    }
+    setReasonModalOpen(true);
   };
 
   if (loading) {
@@ -81,8 +105,8 @@ export function ProviderAvailabilityScreen() {
         Availability
       </Text>
       <Text style={{color: colors.textSecondary, marginBottom: 24}}>
-        Live location sharing comes next. For now, tell customers when you are
-        taking calls.
+        Tell customers when you are taking calls. Share live location from Home
+        if you are a mobile provider.
       </Text>
 
       <View style={styles.row}>
@@ -100,9 +124,7 @@ export function ProviderAvailabilityScreen() {
           accessibilityLabel="Accepting Calls"
           value={accepting}
           disabled={toggling}
-          onValueChange={value => {
-            onToggle(value).catch(() => {});
-          }}
+          onValueChange={onToggle}
           trackColor={{false: colors.border, true: colors.brandDeepBlue}}
           thumbColor="#FFFFFF"
         />
@@ -111,6 +133,14 @@ export function ProviderAvailabilityScreen() {
       {error ? (
         <Text style={{color: colors.danger, marginTop: 16}}>{error}</Text>
       ) : null}
+
+      <OfflineReasonModal
+        visible={reasonModalOpen}
+        onCancel={() => setReasonModalOpen(false)}
+        onSelect={choice => {
+          goOffline(choice).catch(() => {});
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -1,6 +1,8 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  type AppStateStatus,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,16 +11,26 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {useNavigation} from '@react-navigation/native';
+import {
+  OfflineReasonModal,
+  type OfflineReasonChoice,
+} from '../../components/OfflineReasonModal';
 import {useAuth} from '../../contexts/AuthContext';
 import {
   getProviderAvailability,
   getProviderOnboardingState,
-  putProviderAvailability,
   startProviderOnboarding,
+  updateAvailability,
   type ProviderAvailabilityResponse,
   type ProviderOnboardingSnapshot,
 } from '../../lib/api';
+import {requestLocationPermission} from '../../lib/location';
+import {
+  offlineReasonCode,
+  startLocationPingInterval,
+  type LocationPingController,
+} from '../../lib/providerGps';
 import {useTheme} from '../../theme/ThemeProvider';
 import {OnboardingWizard} from './OnboardingWizard';
 
@@ -34,6 +46,54 @@ export function ProviderHomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [reasonModalOpen, setReasonModalOpen] = useState(false);
+
+  const [shareLocation, setShareLocation] = useState(false);
+  const [locationActive, setLocationActive] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('Location off');
+  const pingRef = useRef<LocationPingController | null>(null);
+  const shareDesiredRef = useRef(false);
+
+  const stopPings = useCallback((inactiveLabel = 'Location off') => {
+    pingRef.current?.stop();
+    pingRef.current = null;
+    setLocationActive(false);
+    setLocationMessage(inactiveLabel);
+  }, []);
+
+  const startPings = useCallback(() => {
+    pingRef.current?.stop();
+    pingRef.current = startLocationPingInterval();
+    setLocationActive(true);
+    setLocationMessage('Location active');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      pingRef.current?.stop();
+      pingRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onAppState = (next: AppStateStatus) => {
+      if (next !== 'active') {
+        // No background tracking — pause pings while backgrounded.
+        if (pingRef.current) {
+          pingRef.current.stop();
+          pingRef.current = null;
+          setLocationActive(false);
+          setLocationMessage('Location inactive');
+        }
+        return;
+      }
+      if (shareDesiredRef.current && !pingRef.current) {
+        startPings();
+      }
+    };
+    const sub = AppState.addEventListener('change', onAppState);
+    return () => sub.remove();
+  }, [startPings]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,36 +120,33 @@ export function ProviderHomeScreen() {
         }
       } else {
         setAvailability(null);
+        shareDesiredRef.current = false;
+        setShareLocation(false);
+        stopPings();
       }
     } catch {
       setError('Could not load your provider status. Try again.');
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!authLoading && isAuthenticated) {
-        load().catch(() => {});
-      }
-    }, [authLoading, isAuthenticated, load]),
-  );
+  }, [stopPings]);
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      setLoading(false);
+    if (authLoading) {
+      return;
     }
-  }, [authLoading, isAuthenticated]);
+    if (!isAuthenticated) {
+      setLoading(false);
+      return;
+    }
+    load().catch(() => {});
+  }, [authLoading, isAuthenticated, load]);
 
-  const onToggleCalls = async (next: boolean) => {
+  const goOnline = async () => {
     setToggling(true);
     setError(null);
     try {
-      const result = await putProviderAvailability(
-        next,
-        next ? null : 'paused',
-      );
+      const result = await updateAvailability(true);
       if (!result.ok) {
         setError(result.error.message);
         return;
@@ -97,6 +154,58 @@ export function ProviderHomeScreen() {
       setAvailability(result.data);
     } finally {
       setToggling(false);
+    }
+  };
+
+  const goOffline = async (choice: OfflineReasonChoice) => {
+    setReasonModalOpen(false);
+    setToggling(true);
+    setError(null);
+    try {
+      const result = await updateAvailability(false, offlineReasonCode(choice));
+      if (!result.ok) {
+        setError(result.error.message);
+        return;
+      }
+      setAvailability(result.data);
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const onToggleCalls = (next: boolean) => {
+    if (next) {
+      goOnline().catch(() => {});
+      return;
+    }
+    setReasonModalOpen(true);
+  };
+
+  const onToggleShareLocation = async (next: boolean) => {
+    setError(null);
+    if (!next) {
+      shareDesiredRef.current = false;
+      setShareLocation(false);
+      stopPings('Location off');
+      return;
+    }
+
+    const permission = await requestLocationPermission();
+    if (permission !== 'granted') {
+      setError('Location permission is required to share live location.');
+      shareDesiredRef.current = false;
+      setShareLocation(false);
+      stopPings('Location off');
+      return;
+    }
+
+    shareDesiredRef.current = true;
+    setShareLocation(true);
+    if (AppState.currentState === 'active') {
+      startPings();
+    } else {
+      setLocationActive(false);
+      setLocationMessage('Location inactive');
     }
   };
 
@@ -199,6 +308,7 @@ export function ProviderHomeScreen() {
   }
 
   const accepting = Boolean(availability?.is_available);
+  const isMobile = Boolean(snapshot?.profile?.is_mobile);
 
   return (
     <SafeAreaView
@@ -234,10 +344,12 @@ export function ProviderHomeScreen() {
               ? 'You are discoverable'
               : 'You are currently unavailable'}
           </Text>
-          <Text style={{color: colors.brandDeepBlue, marginTop: 8}}>
+          <Text
+            style={{color: colors.brandDeepBlue, marginTop: 8}}
+            testID="availability-label">
             {availability?.label ||
               (accepting
-                ? 'Customers can find you.'
+                ? 'You are live and ready for calls.'
                 : 'Update your availability to take calls.')}
           </Text>
         </View>
@@ -261,9 +373,7 @@ export function ProviderHomeScreen() {
             accessibilityLabel="Accepting Calls"
             value={accepting}
             disabled={toggling}
-            onValueChange={value => {
-              onToggleCalls(value).catch(() => {});
-            }}
+            onValueChange={onToggleCalls}
             trackColor={{
               false: colors.border,
               true: colors.brandDeepBlue,
@@ -278,10 +388,74 @@ export function ProviderHomeScreen() {
           </Text>
         ) : null}
 
+        {isMobile ? (
+          <View
+            style={[
+              styles.gpsCard,
+              {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
+            ]}
+            testID="gps-status-row">
+            <View style={styles.toggleRow}>
+              <View style={{flex: 1}}>
+                <Text
+                  style={{
+                    color: colors.textPrimary,
+                    fontWeight: '700',
+                    fontSize: 18,
+                  }}>
+                  Share Live Location
+                </Text>
+                <View style={styles.gpsStatus}>
+                  <View
+                    testID="gps-status-dot"
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor: locationActive
+                          ? colors.success
+                          : '#9CA3AF',
+                      },
+                    ]}
+                  />
+                  <Text
+                    testID="gps-status-label"
+                    style={{color: colors.textSecondary}}>
+                    {locationMessage}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                testID="share-location-switch"
+                accessibilityLabel="Share Live Location"
+                value={shareLocation}
+                onValueChange={value => {
+                  onToggleShareLocation(value).catch(() => {});
+                }}
+                trackColor={{
+                  false: colors.border,
+                  true: colors.brandDeepBlue,
+                }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+            <Text style={{color: colors.textSecondary, marginTop: 10, fontSize: 13}}>
+              Location is only shared while Rodwork is open on your screen.
+            </Text>
+          </View>
+        ) : null}
+
         {error ? (
           <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
         ) : null}
       </ScrollView>
+
+      <OfflineReasonModal
+        visible={reasonModalOpen}
+        onCancel={() => setReasonModalOpen(false)}
+        onSelect={choice => {
+          goOffline(choice).catch(() => {});
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -300,6 +474,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+  },
+  gpsCard: {
+    marginTop: 24,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+  },
+  gpsStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 999,
   },
   btn: {
     borderRadius: 12,
