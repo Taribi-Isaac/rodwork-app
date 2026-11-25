@@ -288,7 +288,7 @@ export function LoginOtpScreen({navigation, route}: Props) {
           maxLength={6}
           accessibilityLabel="One-time code"
           placeholder="••••••"
-          placeholderTextColor={colors.textSecondary}
+          placeholderTextColor={colors.textPlaceholder}
           style={[
             styles.input,
             {

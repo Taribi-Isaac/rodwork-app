@@ -323,10 +323,11 @@ export function DiscoverHomeScreen({navigation}: Props) {
               accessibilityLabel={
                 voice.isListening
                   ? 'Stop listening'
-                  : 'Voice search. Tap to use voice.'
+                  : 'Voice search. Tap to speak.'
               }
               onPress={onVoicePress}
               testID="voice-mic-button"
+              hitSlop={8}
               style={[
                 styles.micOuter,
                 {
@@ -386,11 +387,16 @@ export function DiscoverHomeScreen({navigation}: Props) {
                     {
                       color: colors.textPrimary,
                       fontSize: tokens.typography.sizeMd,
+                      flexWrap: 'wrap',
                     },
                   ]}>
                   Tell us what service you need
                 </Text>
-                <Text style={[styles.voiceHint, {color: colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.voiceHint,
+                    {color: colors.textSecondary, flexWrap: 'wrap'},
+                  ]}>
                   Try: &apos;I need an electrician near me&apos;
                 </Text>
               </>
@@ -421,8 +427,9 @@ export function DiscoverHomeScreen({navigation}: Props) {
               value={query}
               onChangeText={setQuery}
               placeholder="What service do you need?"
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor={colors.textPlaceholder}
               accessibilityLabel="Search for a service"
+              accessibilityRole="search"
               returnKeyType="search"
               onSubmitEditing={onSearch}
               style={[
@@ -436,7 +443,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Search"
+            accessibilityLabel="Search for providers."
             onPress={onSearch}
             style={[
               styles.searchBtn,
@@ -466,15 +473,30 @@ export function DiscoverHomeScreen({navigation}: Props) {
             </Text>
             <View style={styles.locationTextWrap}>
               {areaDisplay ? (
-                <Text style={{color: colors.textPrimary, fontSize: 15}}>
+                <Text
+                  style={{
+                    color: colors.textPrimary,
+                    fontSize: 15,
+                    flexWrap: 'wrap',
+                  }}>
                   Searching near: {areaDisplay}
                 </Text>
               ) : (
                 <>
-                  <Text style={{color: colors.textPrimary, fontSize: 15}}>
+                  <Text
+                    style={{
+                      color: colors.textPrimary,
+                      fontSize: 15,
+                      flexWrap: 'wrap',
+                    }}>
                     Set your area
                   </Text>
-                  <Text style={{color: colors.textSecondary, fontSize: 13}}>
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 13,
+                      flexWrap: 'wrap',
+                    }}>
                     Tap Search to use your location, or choose an area.
                   </Text>
                 </>
@@ -484,10 +506,13 @@ export function DiscoverHomeScreen({navigation}: Props) {
               accessibilityRole="button"
               accessibilityLabel={areaDisplay ? 'Change area' : 'Set area'}
               onPress={() => setPickerOpen(true)}
-              hitSlop={8}
+              hitSlop={12}
               style={{
                 minHeight: tokens.touch.minTouch,
+                minWidth: tokens.touch.minTouch,
                 justifyContent: 'center',
+                alignItems: 'center',
+                paddingHorizontal: 8,
               }}>
               <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
                 {areaDisplay ? 'Change' : 'Set area'}
@@ -514,7 +539,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
                     <Pressable
                       key={cat.key}
                       accessibilityRole="button"
-                      accessibilityLabel={`${cat.label} category`}
+                      accessibilityLabel={`Browse ${cat.label} providers`}
                       testID={
                         cat.service_category_id != null
                           ? `category-${cat.service_category_id}`
@@ -526,7 +551,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
                         {
                           borderColor: colors.border,
                           backgroundColor: colors.surface,
-                          minHeight: tokens.touch.minTouch + 24,
+                          minHeight: Math.max(tokens.touch.minTouch + 24, 72),
                           ...tokens.shadow.soft,
                         },
                       ]}>
@@ -545,6 +570,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
                           fontSize: tokens.typography.sizeSm,
                           textAlign: 'center',
                           fontWeight: '600',
+                          flexWrap: 'wrap',
                         }}>
                         {cat.label}
                       </Text>
@@ -641,11 +667,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontWeight: '600',
     textAlign: 'center',
+    paddingHorizontal: 8,
   },
   voiceHint: {
     marginTop: 4,
     fontSize: 13,
     textAlign: 'center',
+    paddingHorizontal: 12,
+    lineHeight: 18,
   },
   fieldLabel: {
     paddingHorizontal: 16,
@@ -723,7 +752,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 20,
     textAlign: 'center',
   },
 });

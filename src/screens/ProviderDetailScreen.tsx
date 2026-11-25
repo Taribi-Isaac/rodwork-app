@@ -69,7 +69,11 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           <Text
             style={[
               styles.name,
-              {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
+              {
+                color: colors.textPrimary,
+                fontSize: tokens.typography.sizeXl,
+                flexWrap: 'wrap',
+              },
             ]}>
             {provider.display_name ?? 'Provider'}
           </Text>
@@ -81,15 +85,23 @@ export function ProviderDetailScreen({navigation, route}: Props) {
               {formatDistanceKm(provider.approximate_distance_km)}
             </Text>
           </View>
-          <View style={styles.metaRow}>
-            <Text style={{color: colors.textPrimary, flex: 1}}>
+          <View style={[styles.metaRow, {flexWrap: 'wrap'}]}>
+            <Text
+              style={{
+                color: colors.textPrimary,
+                flex: 1,
+                flexWrap: 'wrap',
+                minWidth: '50%',
+              }}>
               {provider.availability_label}
             </Text>
             {provider.is_live_nearby ? (
               <View
-                style={[styles.livePill, {backgroundColor: colors.brandCyan}]}>
+                style={[styles.livePill, {backgroundColor: colors.brandCyan}]}
+                accessibilityLabel="Live now">
                 <Text
                   style={{
+                    // Deep blue on cyan — WCAG AA contrast.
                     color: colors.brandDeepBlue,
                     fontWeight: '700',
                     fontSize: 12,
@@ -99,7 +111,11 @@ export function ProviderDetailScreen({navigation, route}: Props) {
               </View>
             ) : null}
           </View>
-          <Text style={[styles.about, {color: colors.textSecondary}]}>
+          <Text
+            style={[
+              styles.about,
+              {color: colors.textSecondary, flexWrap: 'wrap'},
+            ]}>
             More about this provider coming soon
           </Text>
 
@@ -153,7 +169,14 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={() => navigation.goBack()}
-            style={[styles.backBtn, {minHeight: tokens.touch.minTouch}]}>
+            hitSlop={12}
+            style={[
+              styles.backBtn,
+              {
+                minHeight: tokens.touch.minTouch,
+                minWidth: tokens.touch.minTouch,
+              },
+            ]}>
             <Text style={{color: colors.brandDeepBlue, fontSize: 16}}>Back</Text>
           </Pressable>
         </ScrollView>
@@ -169,14 +192,14 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              isAuthenticated ? 'Call Now' : 'Login to call'
+              isAuthenticated ? 'Call provider.' : 'Login to call'
             }
             onPress={onCallPress}
             style={[
               styles.callBtn,
               {
                 backgroundColor: tokens.gradients.primaryButton.solid,
-                minHeight: 56,
+                minHeight: Math.max(56, tokens.touch.minTouch),
                 ...tokens.shadow.elevated,
               },
             ]}
@@ -226,7 +249,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  about: {fontSize: 15, marginBottom: 24, lineHeight: 22},
+  about: {fontSize: 15, marginBottom: 24, lineHeight: 24},
   reportBtn: {
     borderWidth: 1,
     borderRadius: 12,

@@ -121,7 +121,7 @@ export function LoginPhoneScreen({navigation, route}: Props) {
               setError(null);
             }}
             placeholder="801 234 5678"
-            placeholderTextColor={colors.textSecondary}
+            placeholderTextColor={colors.textPlaceholder}
             keyboardType="phone-pad"
             accessibilityLabel="Phone number"
             style={[

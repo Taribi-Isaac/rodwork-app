@@ -69,14 +69,16 @@ test('DiscoverHomeScreen renders with voice accessibility label', async () => {
     await Promise.resolve();
   });
   const voice = tree!.root.findByProps({
-    accessibilityLabel: 'Voice search. Tap to use voice.',
+    accessibilityLabel: 'Voice search. Tap to speak.',
   });
   expect(voice).toBeTruthy();
   expect(
     tree!.root.findByProps({accessibilityLabel: 'Search for a service'}),
   ).toBeTruthy();
   expect(
-    tree!.root.findByProps({accessibilityLabel: 'Electrician category'}),
+    tree!.root.findByProps({
+      accessibilityLabel: 'Browse Electrician providers',
+    }),
   ).toBeTruthy();
 });
 
@@ -183,7 +185,9 @@ test('DiscoverHome Search with no location opens permission prompt', async () =>
   await ReactTestRenderer.act(() => {
     input.props.onChangeText('Electrician');
   });
-  const search = tree!.root.findByProps({accessibilityLabel: 'Search'});
+  const search = tree!.root.findByProps({
+    accessibilityLabel: 'Search for providers.',
+  });
   await ReactTestRenderer.act(() => {
     search.props.onPress();
   });

@@ -11,6 +11,8 @@ export const tokens = {
     surfaceMuted: '#F5F7FA',
     textPrimary: '#1A1A1A',
     textSecondary: '#4A4A4A',
+    /** Placeholder / hint text — WCAG AA on white (≥ #666). */
+    textPlaceholder: '#666666',
     textOnBrand: '#FFFFFF',
     border: '#E0E4EA',
     danger: '#B00020',
@@ -102,6 +104,7 @@ export type ThemeColors = {
   surfaceMuted: string;
   textPrimary: string;
   textSecondary: string;
+  textPlaceholder: string;
   textOnBrand: string;
   border: string;
   danger: string;
@@ -120,6 +123,7 @@ export function colorsForMode(mode: 'light' | 'dark'): ThemeColors {
       surfaceMuted: tokens.dark.darkSurfaceMuted,
       textPrimary: tokens.dark.darkTextPrimary,
       textSecondary: tokens.dark.darkTextSecondary,
+      textPlaceholder: tokens.dark.darkTextSecondary,
       textOnBrand: tokens.colors.textOnBrand,
       border: tokens.dark.darkBorder,
       danger: tokens.colors.danger,

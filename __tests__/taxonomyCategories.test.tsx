@@ -180,7 +180,9 @@ test('fallback category list renders on taxonomy API failure', async () => {
     tree!.root.findByProps({testID: 'category-fallback-electrician'}),
   ).toBeTruthy();
   expect(
-    tree!.root.findByProps({accessibilityLabel: 'Electrician category'}),
+    tree!.root.findByProps({
+      accessibilityLabel: 'Browse Electrician providers',
+    }),
   ).toBeTruthy();
 });
 

@@ -110,7 +110,7 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
               setUnrecognisedArea(false);
             }}
             placeholder="e.g. Lagos, Abuja, Port Harcourt"
-            placeholderTextColor={colors.textSecondary}
+            placeholderTextColor={colors.textPlaceholder}
             accessibilityLabel="Area or neighbourhood name"
             style={[
               styles.input,

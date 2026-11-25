@@ -359,20 +359,26 @@ export function CallGateScreen({navigation, route}: Props) {
               color: colors.textPrimary,
               fontSize: tokens.typography.sizeLg,
               fontWeight: '700',
+              flexWrap: 'wrap',
             }}>
             {providerName}
           </Text>
           <Text style={{color: colors.textSecondary, marginTop: 4}}>
             {formatDistanceKm(approximate_distance_km ?? null)}
           </Text>
-          <Text style={{color: colors.textPrimary, marginTop: 4}}>
+          <Text
+            style={{
+              color: colors.textPrimary,
+              marginTop: 4,
+              flexWrap: 'wrap',
+            }}>
             {availability_label ?? 'Available'}
           </Text>
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Call Now"
+          accessibilityLabel="Call provider."
           accessibilityState={{disabled: !callEnabled}}
           disabled={!callEnabled}
           onPress={runCall}
@@ -382,7 +388,7 @@ export function CallGateScreen({navigation, route}: Props) {
               backgroundColor: callEnabled
                 ? colors.brandDeepBlue
                 : colors.border,
-              minHeight: 56,
+              minHeight: Math.max(56, tokens.touch.minTouch),
               opacity: callEnabled ? 1 : 0.6,
             },
           ]}
@@ -413,7 +419,11 @@ export function CallGateScreen({navigation, route}: Props) {
           </Text>
         ) : null}
 
-        <Text style={[styles.explain, {color: colors.textSecondary}]}>
+        <Text
+          style={[
+            styles.explain,
+            {color: colors.textSecondary, flexWrap: 'wrap'},
+          ]}>
           You&apos;ll be connected directly with the provider. Rodwork does not
           manage bookings, payments, or jobs.
         </Text>
@@ -602,8 +612,9 @@ const styles = StyleSheet.create({
   explain: {
     marginTop: 16,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 22,
     textAlign: 'center',
+    paddingHorizontal: 8,
   },
   secondaryBtn: {
     borderWidth: 1,

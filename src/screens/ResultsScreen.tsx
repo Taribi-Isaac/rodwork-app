@@ -151,8 +151,7 @@ export function ResultsScreen({navigation, route}: Props) {
         {
           borderColor: colors.border,
           backgroundColor: colors.surface,
-          minHeight: tokens.touch.minTouch,
-          height: ROW_HEIGHT,
+          minHeight: Math.max(tokens.touch.minTouch, ROW_HEIGHT),
           ...tokens.shadow.soft,
         },
       ]}>
@@ -162,8 +161,8 @@ export function ResultsScreen({navigation, route}: Props) {
             color: colors.textPrimary,
             fontSize: tokens.typography.sizeMd,
             fontWeight: '700',
-          }}
-          numberOfLines={1}>
+            flexWrap: 'wrap',
+          }}>
           {item.display_name ?? 'Provider'}
         </Text>
         <View style={styles.distanceRow}>
@@ -174,19 +173,24 @@ export function ResultsScreen({navigation, route}: Props) {
             {formatDistanceKm(item.approximate_distance_km)}
           </Text>
         </View>
-        <View style={styles.metaRow}>
+        <View style={[styles.metaRow, {flexWrap: 'wrap'}]}>
           <Text
-            style={{color: colors.textSecondary, fontSize: 13}}
-            numberOfLines={1}>
+            style={{
+              color: colors.textSecondary,
+              fontSize: 13,
+              flexShrink: 1,
+              flexWrap: 'wrap',
+            }}>
             {item.availability_label}
           </Text>
           {item.is_live_nearby ? (
             <View
               style={[styles.livePill, {backgroundColor: colors.brandCyan}]}
-              testID="live-now-badge">
+              testID="live-now-badge"
+              accessibilityLabel="Live now">
               <Text
                 style={{
-                  // Deep blue on cyan — WCAG AA (white on cyan fails contrast).
+                  // Deep blue on cyan — WCAG AA (~8:1). White on cyan fails.
                   color: colors.brandDeepBlue,
                   fontWeight: '700',
                   fontSize: 12,
@@ -333,11 +337,6 @@ export function ResultsScreen({navigation, route}: Props) {
             windowSize={7}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            getItemLayout={(_data, index) => ({
-              length: ROW_HEIGHT + 10,
-              offset: (ROW_HEIGHT + 10) * index,
-              index,
-            })}
             contentContainerStyle={{padding: 16}}
             ItemSeparatorComponent={() => <View style={{height: 10}} />}
             refreshControl={
@@ -368,6 +367,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 16,
     textAlign: 'center',
+    lineHeight: 24,
   },
   btn: {
     borderRadius: 12,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  rowBody: {flex: 1, paddingVertical: 12, gap: 2},
+  rowBody: {flex: 1, paddingVertical: 12, gap: 2, paddingRight: 8},
   distanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
