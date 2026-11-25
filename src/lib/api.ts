@@ -40,7 +40,10 @@ export type DiscoveryResponse = {
 
 let bearerToken: string | null = null;
 
-/** Session token holder (AsyncStorage for now — NOT for production secrets). */
+/**
+ * In-memory session token holder only.
+ * Persist via react-native-keychain (`secureToken.ts`) — never AsyncStorage.
+ */
 export function setBearerToken(token: string | null): void {
   bearerToken = token;
 }

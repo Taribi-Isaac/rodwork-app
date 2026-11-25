@@ -11,6 +11,13 @@ const OPTIONS: Keychain.SetOptions = {
 /**
  * Persist the Sanctum session token in the platform keystore/keychain.
  * Never write tokens to AsyncStorage.
+ *
+ * Allowed AsyncStorage keys (non-secrets only):
+ * - rodwork.theme
+ * - rodwork.recentContacts
+ * - rodwork.currentRole (UI preference)
+ * - rodwork.lastSearchLocation / rodwork.lastSearchArea (search UX)
+ * - rodwork.pendingReview (local review prompt state)
  */
 export async function saveToken(token: string): Promise<void> {
   const result = await Keychain.setGenericPassword(USERNAME, token, OPTIONS);
