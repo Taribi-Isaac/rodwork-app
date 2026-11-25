@@ -2,7 +2,9 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import {ReportModal} from '../components/ReportModal';
 import {ReviewModal} from '../components/ReviewModal';
+import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
 import {
   loadRecentContacts,
@@ -28,9 +30,12 @@ function formatViewedAt(iso: string): string {
 
 export function RecentContactsScreen({navigation}: Props = {}) {
   const {colors, tokens} = useTheme();
+  const {isAuthenticated} = useAuth();
   const [rows, setRows] = useState<RecentContact[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<RecentContact | null>(null);
+  const [reportTarget, setReportTarget] = useState<RecentContact | null>(null);
+  const [menuFor, setMenuFor] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
     loadRecentContacts().then(list => {
@@ -100,9 +105,52 @@ export function RecentContactsScreen({navigation}: Props = {}) {
                   numberOfLines={1}>
                   {item.name}
                 </Text>
-                <Text style={{color: colors.textSecondary, fontSize: 13}}>
-                  Viewed {formatViewedAt(item.lastViewedAt)}
-                </Text>
+                <View style={styles.cardHeader}>
+                  <Text style={{color: colors.textSecondary, fontSize: 13, flex: 1}}>
+                    Viewed {formatViewedAt(item.lastViewedAt)}
+                  </Text>
+                  {isAuthenticated ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="More options"
+                      testID={`recent-menu-${item.providerId}`}
+                      onPress={() =>
+                        setMenuFor(menuFor === item.providerId ? null : item.providerId)
+                      }
+                      hitSlop={8}
+                      style={styles.menuBtn}>
+                      <Text
+                        style={{
+                          color: colors.textPrimary,
+                          fontWeight: '800',
+                          fontSize: 18,
+                        }}>
+                        ···
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {menuFor === item.providerId ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Report Provider"
+                    testID={`report-recent-${item.providerId}`}
+                    onPress={() => {
+                      setMenuFor(null);
+                      setReportTarget(item);
+                    }}
+                    style={[
+                      styles.reviewBtn,
+                      {
+                        borderColor: colors.border,
+                        minHeight: tokens.touch.minTouch,
+                      },
+                    ]}>
+                    <Text style={{color: colors.danger, fontWeight: '800'}}>
+                      Report Provider
+                    </Text>
+                  </Pressable>
+                ) : null}
                 {canReview ? (
                   <Pressable
                     accessibilityRole="button"
@@ -149,6 +197,15 @@ export function RecentContactsScreen({navigation}: Props = {}) {
           }}
         />
       ) : null}
+
+      {reportTarget ? (
+        <ReportModal
+          visible
+          providerId={reportTarget.providerId}
+          providerName={reportTarget.name}
+          onClose={() => setReportTarget(null)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -175,6 +232,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 4,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  menuBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
   },
   reviewBtn: {
     marginTop: 10,

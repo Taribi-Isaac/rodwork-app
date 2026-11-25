@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -10,10 +11,9 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
-  fetchProviderReviews,
-  getProviderOnboardingState,
+  blockCustomer,
+  fetchOwnProviderReviews,
   respondToReview,
-  startProviderOnboarding,
   type ReviewPayload,
 } from '../../lib/api';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -28,21 +28,14 @@ export function ProviderReviewsScreen() {
   const [replyFor, setReplyFor] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [blockingId, setBlockingId] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      let state = await getProviderOnboardingState();
-      if (!state.ok) {
-        state = await startProviderOnboarding();
-      }
-      if (!state.ok || !state.data.profile?.id) {
-        setError(state.ok ? 'Start onboarding first.' : state.error.message);
-        setReviews([]);
-        return;
-      }
-      const listed = await fetchProviderReviews(state.data.profile.id);
+      const listed = await fetchOwnProviderReviews();
       if (!listed.ok) {
         setError(listed.error.message);
         setReviews([]);
@@ -79,6 +72,41 @@ export function ProviderReviewsScreen() {
     await load();
   };
 
+  const onBlockCustomer = (item: ReviewPayload) => {
+    if (item.customer_user_id == null) {
+      setError('Unable to block this customer right now.');
+      return;
+    }
+    Alert.alert(
+      'Block customer?',
+      `${item.customer_name_masked} will no longer see your profile in search.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => {
+            setBlockingId(item.id);
+            blockCustomer(item.customer_user_id!)
+              .then(result => {
+                setBlockingId(null);
+                if (!result.ok) {
+                  setError(result.error.message);
+                  return;
+                }
+                setToast('Customer blocked');
+                setTimeout(() => setToast(null), 1800);
+              })
+              .catch(() => {
+                setBlockingId(null);
+                setError('Could not block customer.');
+              });
+          },
+        },
+      ],
+    );
+  };
+
   if (loading) {
     return (
       <SafeAreaView
@@ -110,6 +138,13 @@ export function ProviderReviewsScreen() {
         {error ? (
           <Text style={{color: colors.danger, marginTop: 8}}>{error}</Text>
         ) : null}
+        {toast ? (
+          <Text
+            style={{color: colors.success, marginTop: 8, fontWeight: '700'}}
+            testID="block-success-toast">
+            {toast}
+          </Text>
+        ) : null}
       </View>
 
       <FlatList
@@ -135,6 +170,26 @@ export function ProviderReviewsScreen() {
             <Text style={{color: colors.textSecondary, marginTop: 4}}>
               {item.customer_name_masked}
             </Text>
+            {item.customer_user_id != null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Block Customer"
+                testID={`block-customer-${item.id}`}
+                disabled={blockingId === item.id}
+                onPress={() => onBlockCustomer(item)}
+                style={[
+                  styles.blockBtn,
+                  {
+                    borderColor: colors.danger,
+                    minHeight: tokens.touch.minTouch,
+                    opacity: blockingId === item.id ? 0.6 : 1,
+                  },
+                ]}>
+                <Text style={{color: colors.danger, fontWeight: '800'}}>
+                  {blockingId === item.id ? 'Blocking…' : 'Block Customer'}
+                </Text>
+              </Pressable>
+            ) : null}
             {item.text ? (
               <Text style={{color: colors.textPrimary, marginTop: 8}}>
                 {item.text}
@@ -247,6 +302,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   replyBtn: {
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blockBtn: {
+    marginTop: 10,
+    borderWidth: 2,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

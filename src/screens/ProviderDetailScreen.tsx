@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {ReportModal} from '../components/ReportModal';
 import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
 import {formatDistanceKm} from '../lib/api';
@@ -26,6 +27,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
   const {provider} = route.params;
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     recordRecentContact({
@@ -101,6 +103,25 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             More about this provider coming soon
           </Text>
 
+          {isAuthenticated ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Report Provider"
+              testID="report-provider"
+              onPress={() => setReportOpen(true)}
+              style={[
+                styles.reportBtn,
+                {
+                  borderColor: colors.border,
+                  minHeight: tokens.touch.minTouch,
+                },
+              ]}>
+              <Text style={{color: colors.danger, fontWeight: '700'}}>
+                Report Provider
+              </Text>
+            </Pressable>
+          ) : null}
+
           {!isAuthenticated ? (
             <View
               style={[
@@ -170,6 +191,13 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             </Text>
           </Pressable>
         </View>
+
+        <ReportModal
+          visible={reportOpen}
+          providerId={provider.provider_id}
+          providerName={provider.display_name ?? 'Provider'}
+          onClose={() => setReportOpen(false)}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -199,6 +227,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   about: {fontSize: 15, marginBottom: 24, lineHeight: 22},
+  reportBtn: {
+    borderWidth: 1,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
   callBar: {
     paddingHorizontal: 16,
     paddingTop: 12,

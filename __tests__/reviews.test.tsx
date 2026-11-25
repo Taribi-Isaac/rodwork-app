@@ -9,8 +9,7 @@ import {ReviewForm} from '../src/components/ReviewModal';
 import {ProviderReviewsScreen} from '../src/screens/provider/ProviderReviewsScreen';
 import {
   createReview,
-  fetchProviderReviews,
-  getProviderOnboardingState,
+  fetchOwnProviderReviews,
   respondToReview,
 } from '../src/lib/api';
 
@@ -19,9 +18,8 @@ jest.mock('../src/lib/api', () => {
   return {
     ...actual,
     createReview: jest.fn(),
-    fetchProviderReviews: jest.fn(),
-    getProviderOnboardingState: jest.fn(),
-    startProviderOnboarding: jest.fn(),
+    fetchOwnProviderReviews: jest.fn(),
+    blockCustomer: jest.fn(),
     respondToReview: jest.fn(),
   };
 });
@@ -50,22 +48,7 @@ beforeEach(() => {
       },
     },
   });
-  (getProviderOnboardingState as jest.Mock).mockResolvedValue({
-    ok: true,
-    status: 200,
-    data: {
-      state: 'discoverable',
-      next: [],
-      profile: {
-        id: 7,
-        display_name: 'Ada',
-        profile_type: 'individual',
-        is_mobile: true,
-        is_discoverable: true,
-      },
-    },
-  });
-  (fetchProviderReviews as jest.Mock).mockResolvedValue({
+  (fetchOwnProviderReviews as jest.Mock).mockResolvedValue({
     ok: true,
     status: 200,
     data: {
@@ -77,6 +60,7 @@ beforeEach(() => {
           provider_response: null,
           created_at: '2026-01-02T00:00:00Z',
           customer_name_masked: 'Customer •••2222',
+          customer_user_id: 55,
         },
       ],
       average_rating: 4,

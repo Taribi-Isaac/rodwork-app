@@ -919,7 +919,15 @@ export type ReviewPayload = {
   provider_response: string | null;
   created_at: string | null;
   customer_name_masked: string;
+  customer_user_id?: number;
 };
+
+export type ReportReasonCategory =
+  | 'no_show'
+  | 'unprofessional'
+  | 'fraud'
+  | 'safety'
+  | 'other';
 
 export type ProviderReviewsResponse = {
   data: ReviewPayload[];
@@ -956,6 +964,15 @@ export async function fetchProviderReviews(
   );
 }
 
+/** Own-profile reviews (includes customer_user_id for blocking). */
+export async function fetchOwnProviderReviews(
+  perPage: number = 20,
+): Promise<ApiResult<ProviderReviewsResponse>> {
+  return apiRequest<ProviderReviewsResponse>(
+    `/api/provider/reviews?per_page=${perPage}`,
+  );
+}
+
 export async function respondToReview(
   reviewId: number,
   responseText: string,
@@ -967,4 +984,39 @@ export async function respondToReview(
       body: JSON.stringify({response_text: responseText}),
     },
   );
+}
+
+export async function createReport(input: {
+  provider_id: number;
+  reason_category: ReportReasonCategory;
+  description?: string | null;
+}): Promise<ApiResult<{ok: boolean; report: {id: number; status: string}}>> {
+  return apiRequest<{ok: boolean; report: {id: number; status: string}}>(
+    '/api/reports',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        provider_id: input.provider_id,
+        reason_category: input.reason_category,
+        description: input.description ?? null,
+      }),
+    },
+  );
+}
+
+export async function blockCustomer(
+  customerUserId: number,
+): Promise<
+  ApiResult<{
+    ok: boolean;
+    blocked: {id: number; provider_id: number; customer_user_id: number};
+  }>
+> {
+  return apiRequest<{
+    ok: boolean;
+    blocked: {id: number; provider_id: number; customer_user_id: number};
+  }>('/api/provider/block-customer', {
+    method: 'POST',
+    body: JSON.stringify({customer_user_id: customerUserId}),
+  });
 }
