@@ -3,6 +3,7 @@ import {Text} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {useAuth} from '../contexts/AuthContext';
 import {DiscoverHomeScreen} from '../screens/DiscoverHomeScreen';
 import {ResultsScreen} from '../screens/ResultsScreen';
 import {ProviderDetailScreen} from '../screens/ProviderDetailScreen';
@@ -11,6 +12,9 @@ import {RecentContactsScreen} from '../screens/RecentContactsScreen';
 import {AccountScreen} from '../screens/AccountScreen';
 import {LoginPhoneScreen} from '../screens/auth/LoginPhoneScreen';
 import {LoginOtpScreen} from '../screens/auth/LoginOtpScreen';
+import {ProviderHomeScreen} from '../screens/provider/ProviderHomeScreen';
+import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
+import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
 import {useTheme} from '../theme/ThemeProvider';
 import type {
   AuthStackParamList,
@@ -75,7 +79,7 @@ function TabIcon({label}: {label: string}) {
   return <Text style={{fontSize: 18}}>{label}</Text>;
 }
 
-function MainTabs() {
+function CustomerTabs() {
   const {colors} = useTheme();
   return (
     <Tab.Navigator
@@ -92,7 +96,6 @@ function MainTabs() {
           title: 'Discover',
           tabBarLabel: 'Discover',
           tabBarIcon: () => <TabIcon label="🔍" />,
-          // TODO M10: replace emoji placeholders with real icon set
         }}
       />
       <Tab.Screen
@@ -117,6 +120,64 @@ function MainTabs() {
       />
     </Tab.Navigator>
   );
+}
+
+function ProviderTabs() {
+  const {colors} = useTheme();
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.brandDeepBlue,
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarStyle: {backgroundColor: colors.surface, minHeight: 56},
+      }}>
+      <Tab.Screen
+        name="ProviderHome"
+        component={ProviderHomeScreen}
+        options={{
+          title: 'Home',
+          tabBarLabel: 'Home',
+          tabBarIcon: () => <TabIcon label="🏠" />,
+        }}
+      />
+      <Tab.Screen
+        name="ProviderProfile"
+        component={ProviderProfileScreen}
+        options={{
+          title: 'Profile',
+          tabBarLabel: 'Profile',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="🧰" />,
+        }}
+      />
+      <Tab.Screen
+        name="ProviderAvailability"
+        component={ProviderAvailabilityScreen}
+        options={{
+          title: 'Availability',
+          tabBarLabel: 'Availability',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="📍" />,
+        }}
+      />
+      <Tab.Screen
+        name="Account"
+        component={AccountScreen}
+        options={{
+          title: 'Account',
+          tabBarLabel: 'Account',
+          headerShown: true,
+          tabBarIcon: () => <TabIcon label="⚙" />,
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+function MainTabs() {
+  const {currentRole} = useAuth();
+  return currentRole === 'provider' ? <ProviderTabs /> : <CustomerTabs />;
 }
 
 export function RootNavigator() {

@@ -717,3 +717,124 @@ export function makeIdempotencyKey(): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${Date.now()}_${rand}`;
 }
+
+export type ProviderOnboardingProfile = {
+  id: number;
+  display_name: string | null;
+  profile_type: string | null;
+  is_mobile: boolean;
+  is_discoverable: boolean;
+};
+
+export type ProviderOnboardingSnapshot = {
+  state: string;
+  next: Array<{step: string; label: string}>;
+  profile?: ProviderOnboardingProfile;
+};
+
+export type ProviderDetailsPayload = {
+  display_name: string;
+  profile_type: 'individual' | 'business';
+  is_mobile: boolean;
+};
+
+export type ProviderAvailabilityResponse = {
+  is_available: boolean;
+  unavailable_reason: string | null;
+  label: string;
+};
+
+export type ProviderCoverageArea = {
+  id: number;
+  provider_id: number;
+  service_category_id: number | null;
+  area_type: string;
+  named_area: string | null;
+  centroid_lat?: string | number | null;
+  centroid_lng?: string | number | null;
+  radius_meters?: number | null;
+  is_active: boolean;
+};
+
+export async function startProviderOnboarding(): Promise<
+  ApiResult<ProviderOnboardingSnapshot>
+> {
+  return apiRequest<ProviderOnboardingSnapshot>(
+    '/api/provider/onboarding/start',
+    {method: 'POST', body: JSON.stringify({})},
+  );
+}
+
+export async function getProviderOnboardingState(): Promise<
+  ApiResult<ProviderOnboardingSnapshot>
+> {
+  return apiRequest<ProviderOnboardingSnapshot>(
+    '/api/provider/onboarding/state',
+  );
+}
+
+export async function advanceProviderOnboardingStep(
+  step: string,
+  payload?: Record<string, unknown>,
+): Promise<ApiResult<ProviderOnboardingSnapshot>> {
+  return apiRequest<ProviderOnboardingSnapshot>(
+    '/api/provider/onboarding/step',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        step,
+        ...(payload ? {payload} : {}),
+      }),
+    },
+  );
+}
+
+export async function requestProviderRecoveryEmail(
+  email: string,
+): Promise<ApiResult<{status: string; expires_in_seconds?: number}>> {
+  return apiRequest('/api/provider/onboarding/recovery-email/request', {
+    method: 'POST',
+    body: JSON.stringify({email}),
+  });
+}
+
+export async function verifyProviderRecoveryEmail(
+  token: string,
+): Promise<ApiResult<{status: string}>> {
+  return apiRequest('/api/provider/onboarding/recovery-email/verify', {
+    method: 'POST',
+    body: JSON.stringify({token}),
+  });
+}
+
+export async function getProviderAvailability(): Promise<
+  ApiResult<ProviderAvailabilityResponse>
+> {
+  return apiRequest<ProviderAvailabilityResponse>('/api/provider/availability');
+}
+
+export async function putProviderAvailability(
+  isAvailable: boolean,
+  unavailableReason?: string | null,
+): Promise<ApiResult<ProviderAvailabilityResponse>> {
+  return apiRequest<ProviderAvailabilityResponse>(
+    '/api/provider/availability',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        is_available: isAvailable,
+        ...(isAvailable
+          ? {}
+          : {unavailable_reason: unavailableReason ?? 'paused'}),
+      }),
+    },
+  );
+}
+
+export async function listProviderCoverage(
+  limit: number = 20,
+): Promise<ApiResult<{coverage: ProviderCoverageArea[]}>> {
+  return apiRequest<{coverage: ProviderCoverageArea[]}>(
+    `/api/provider/coverage?limit=${limit}`,
+  );
+}

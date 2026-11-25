@@ -13,10 +13,12 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useAuth} from '../../contexts/AuthContext';
 import {
+  advanceProviderOnboardingStep,
   ApiAuthError,
   ApiNetworkError,
   ApiRateLimitError,
   requestOtp,
+  startProviderOnboarding,
   verifyOtp,
 } from '../../lib/api';
 import {maskPhone} from '../../lib/phone';
@@ -43,6 +45,29 @@ function leaveAfterLogin(
                 {name: 'Account'},
               ],
               index: 2,
+            },
+          },
+        ],
+      }),
+    );
+    return;
+  }
+
+  if (returnTo?.type === 'provider_onboarding') {
+    navigation.getParent()?.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Main',
+            state: {
+              routes: [
+                {name: 'ProviderHome'},
+                {name: 'ProviderProfile'},
+                {name: 'ProviderAvailability'},
+                {name: 'Account'},
+              ],
+              index: 0,
             },
           },
         ],
@@ -110,7 +135,7 @@ function leaveAfterLogin(
 
 export function LoginOtpScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
-  const {login} = useAuth();
+  const {login, setRole} = useAuth();
   const phone = route.params.phone;
   const returnTo = route.params.returnTo;
   const inputRef = useRef<TextInput>(null);
@@ -144,6 +169,11 @@ export function LoginOtpScreen({navigation, route}: Props) {
     try {
       const result = await verifyOtp(phone, code.trim());
       await login(result.user.phone, result.user.id, result.token);
+      if (returnTo?.type === 'provider_onboarding') {
+        await setRole('provider');
+        await startProviderOnboarding();
+        await advanceProviderOnboardingStep('phone_verified');
+      }
       setToastVisible(true);
       setTimeout(() => {
         setToastVisible(false);

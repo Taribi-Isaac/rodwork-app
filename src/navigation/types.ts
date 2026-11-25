@@ -3,7 +3,8 @@ import type {DiscoveryProvider} from '../lib/api';
 export type AuthReturnTo =
   | {type: 'account'}
   | {type: 'provider'; provider: DiscoveryProvider}
-  | {type: 'discover'};
+  | {type: 'discover'}
+  | {type: 'provider_onboarding'};
 
 export type DiscoverStackParamList = {
   DiscoverHome: undefined;
@@ -38,6 +39,9 @@ export type RootTabParamList = {
   Discover: undefined;
   RecentContacts: undefined;
   Account: undefined;
+  ProviderHome: undefined;
+  ProviderProfile: undefined;
+  ProviderAvailability: undefined;
 };
 
 export type RootStackParamList = {

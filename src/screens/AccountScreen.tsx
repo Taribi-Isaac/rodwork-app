@@ -1,22 +1,66 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useAuth} from '../contexts/AuthContext';
+import {startProviderOnboarding} from '../lib/api';
 import {maskPhone} from '../lib/phone';
 import {useTheme} from '../theme/ThemeProvider';
 
 export function AccountScreen() {
   const {colors, tokens, mode, toggleTheme} = useTheme();
-  const {isAuthenticated, isLoading, phone, logout} = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    phone,
+    logout,
+    currentRole,
+    setRole,
+  } = useAuth();
   const navigation = useNavigation();
+  const [roleBusy, setRoleBusy] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   const onLogin = () => {
-    // Account lives in tabs; Auth is a sibling modal on the root stack.
     navigation.getParent()?.navigate('Auth' as never, {
       screen: 'LoginPhone',
       params: {returnTo: {type: 'account'}},
     } as never);
   };
+
+  const onSwitchRole = async () => {
+    setRoleError(null);
+    if (currentRole === 'customer') {
+      if (!isAuthenticated) {
+        onLogin();
+        return;
+      }
+      setRoleBusy(true);
+      try {
+        const started = await startProviderOnboarding();
+        if (!started.ok) {
+          setRoleError(started.error.message);
+          return;
+        }
+        await setRole('provider');
+      } finally {
+        setRoleBusy(false);
+      }
+      return;
+    }
+    setRoleBusy(true);
+    try {
+      await setRole('customer');
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
+  const roleButtonLabel =
+    currentRole === 'customer'
+      ? isAuthenticated
+        ? 'Switch to Provider Mode'
+        : 'Become a Provider'
+      : 'Switch to Customer Mode';
 
   return (
     <View
@@ -38,6 +82,10 @@ export function AccountScreen() {
         <View style={{marginBottom: 24}} testID="account-logged-in">
           <Text style={{color: colors.textPrimary, marginBottom: 8}}>
             Signed in{phone ? ` as ${maskPhone(phone)}` : ''}
+          </Text>
+          <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+            Mode:{' '}
+            {currentRole === 'provider' ? 'Provider' : 'Customer'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -93,6 +141,32 @@ export function AccountScreen() {
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={roleButtonLabel}
+        disabled={roleBusy}
+        onPress={() => {
+          onSwitchRole().catch(() => {});
+        }}
+        style={[
+          styles.roleBtn,
+          {
+            borderColor: colors.brandDeepBlue,
+            backgroundColor: colors.surfaceMuted,
+            minHeight: tokens.touch.minTouch,
+            opacity: roleBusy ? 0.6 : 1,
+            marginBottom: 16,
+          },
+        ]}
+        testID="account-role-switch">
+        <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
+          {roleButtonLabel}
+        </Text>
+      </Pressable>
+      {roleError ? (
+        <Text style={{color: colors.danger, marginBottom: 16}}>{roleError}</Text>
+      ) : null}
+
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={`Switch to ${mode === 'light' ? 'dark' : 'light'} theme`}
         onPress={toggleTheme}
         style={[
@@ -116,6 +190,13 @@ const styles = StyleSheet.create({
   title: {fontWeight: '700', marginBottom: 8},
   actionBtn: {
     borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleBtn: {
+    borderWidth: 2,
+    borderRadius: 12,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
