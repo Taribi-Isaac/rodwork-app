@@ -3,7 +3,7 @@ import {PermissionsAndroid, Platform} from 'react-native';
 import Voice, {
   type SpeechErrorEvent,
   type SpeechResultsEvent,
-} from '@react-native-voice/voice';
+} from '@dev-amirzubair/react-native-voice';
 
 export type VoiceErrorCode =
   | 'microphone_denied'

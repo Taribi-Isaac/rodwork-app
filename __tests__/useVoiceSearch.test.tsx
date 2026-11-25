@@ -5,7 +5,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {PermissionsAndroid, Platform} from 'react-native';
-import Voice from '@react-native-voice/voice';
+import Voice from '@dev-amirzubair/react-native-voice';
 import {
   mapVoiceError,
   useVoiceSearch,

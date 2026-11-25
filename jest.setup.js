@@ -81,7 +81,7 @@ jest.mock('react-native-keychain', () => {
   };
 });
 
-jest.mock('@react-native-voice/voice', () => {
+jest.mock('@dev-amirzubair/react-native-voice', () => {
   const handlers = {};
   return {
     __esModule: true,
