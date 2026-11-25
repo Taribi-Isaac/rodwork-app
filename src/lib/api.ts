@@ -240,6 +240,43 @@ export async function discoverProviders(
   return apiRequest<DiscoveryResponse>(path);
 }
 
+export type VoiceCityLookup = Record<
+  string,
+  {lat: number; lng: number; display_name: string}
+>;
+
+export type VoiceSearchResponse = {
+  parsed_query: string;
+  parsed_lat: number;
+  parsed_lng: number;
+  parsed_area_label: string;
+  service_category_id?: number | null;
+  providers: DiscoveryProvider[];
+};
+
+/**
+ * Parse a voice transcript into structured discovery params via the backend
+ * intent parser, then return providers for the parsed query/location.
+ */
+export async function searchByVoice(
+  transcript: string,
+  lat: number,
+  lng: number,
+  cityLookup: VoiceCityLookup,
+  areaLabel?: string,
+): Promise<ApiResult<VoiceSearchResponse>> {
+  return apiRequest<VoiceSearchResponse>('/api/voice-search', {
+    method: 'POST',
+    body: JSON.stringify({
+      transcript,
+      lat,
+      lng,
+      city_lookup: cityLookup,
+      ...(areaLabel ? {area_label: areaLabel} : {}),
+    }),
+  });
+}
+
 export function formatDistanceKm(km: number | null | undefined): string {
   if (km == null || Number.isNaN(km)) {
     return 'Distance unknown';

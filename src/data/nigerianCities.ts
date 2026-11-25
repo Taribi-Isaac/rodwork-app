@@ -1,6 +1,7 @@
 /**
  * City lookup is a temporary bridge until reverse-geocoding (ARCH-D07) closes.
  * Extend the city list as needed; the lookup is client-side only.
+ * Also sent to POST /api/voice-search as city_lookup for voice intent parsing.
  */
 export type NigerianCity = {
   key: string;
@@ -9,8 +10,21 @@ export type NigerianCity = {
   lng: number;
 };
 
+export type CityLookupEntry = {
+  lat: number;
+  lng: number;
+  display_name: string;
+};
+
+export type CityLookupMap = Record<string, CityLookupEntry>;
+
 export const NIGERIAN_CITIES: NigerianCity[] = [
   {key: 'lagos', displayName: 'Lagos', lat: 6.524, lng: 3.379},
+  {key: 'ikeja', displayName: 'Ikeja', lat: 6.6018, lng: 3.3515},
+  {key: 'yaba', displayName: 'Yaba', lat: 6.5095, lng: 3.3711},
+  {key: 'lekki', displayName: 'Lekki', lat: 6.4474, lng: 3.472},
+  {key: 'lagos-island', displayName: 'Lagos Island', lat: 6.4541, lng: 3.3947},
+  {key: 'surulere', displayName: 'Surulere', lat: 6.5, lng: 3.358},
   {key: 'abuja', displayName: 'Abuja', lat: 9.076, lng: 7.399},
   {key: 'port-harcourt', displayName: 'Port Harcourt', lat: 4.815, lng: 7.05},
   {key: 'ibadan', displayName: 'Ibadan', lat: 7.377, lng: 3.947},
@@ -31,6 +45,23 @@ export const NIGERIAN_CITIES: NigerianCity[] = [
   {key: 'asaba', displayName: 'Asaba', lat: 6.198, lng: 6.732},
   {key: 'sokoto', displayName: 'Sokoto', lat: 13.006, lng: 5.247},
 ];
+
+/** Map keyed by lowercase display / key aliases for POST /api/voice-search. */
+export function buildCityLookupMap(
+  cities: NigerianCity[] = NIGERIAN_CITIES,
+): CityLookupMap {
+  const map: CityLookupMap = {};
+  for (const city of cities) {
+    const entry: CityLookupEntry = {
+      lat: city.lat,
+      lng: city.lng,
+      display_name: city.displayName,
+    };
+    map[city.key] = entry;
+    map[city.displayName.toLowerCase()] = entry;
+  }
+  return map;
+}
 
 export function lookupNigerianCity(input: string): NigerianCity | null {
   const needle = input.trim().toLowerCase().replace(/\s+/g, ' ');

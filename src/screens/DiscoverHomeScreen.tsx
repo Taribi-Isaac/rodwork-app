@@ -23,8 +23,10 @@ import {
   initialForCategoryLabel,
   tintForCategoryKey,
 } from '../data/fallbackCategories';
+import {buildCityLookupMap} from '../data/nigerianCities';
 import {useTaxonomy} from '../hooks/useTaxonomy';
 import {useVoiceSearch} from '../hooks/useVoiceSearch';
+import {searchByVoice} from '../lib/api';
 import {
   cacheGpsLocation,
   getCurrentLocation,
@@ -62,6 +64,11 @@ export function DiscoverHomeScreen({navigation}: Props) {
   );
   const [showTranscript, setShowTranscript] = useState(false);
   const [showMicDenied, setShowMicDenied] = useState(false);
+  const [editableTranscript, setEditableTranscript] = useState('');
+  const [voiceParsing, setVoiceParsing] = useState(false);
+  const [pendingVoiceTranscript, setPendingVoiceTranscript] = useState<
+    string | null
+  >(null);
   const inputRef = useRef<TextInput>(null);
   const voice = useVoiceSearch();
 
@@ -76,6 +83,7 @@ export function DiscoverHomeScreen({navigation}: Props) {
       voice.transcript.trim().length > 0 &&
       !voice.error
     ) {
+      setEditableTranscript(voice.transcript.trim());
       setShowTranscript(true);
     }
   }, [voice.error, voice.isListening, voice.transcript]);
@@ -131,25 +139,79 @@ export function DiscoverHomeScreen({navigation}: Props) {
   };
 
   const onVoiceEditText = () => {
-    setQuery(voice.transcript.trim());
+    setQuery(editableTranscript.trim());
     setShowTranscript(false);
+    setPendingVoiceTranscript(null);
     voice.resetTranscript();
     inputRef.current?.focus();
   };
 
-  const onVoiceSearch = () => {
-    const q = voice.transcript.trim();
+  const runVoiceIntentSearch = async (
+    loc: SearchLocation,
+    transcript: string,
+  ) => {
+    setVoiceParsing(true);
+    const result = await searchByVoice(
+      transcript,
+      loc.lat,
+      loc.lng,
+      buildCityLookupMap(),
+      loc.areaLabel,
+    );
+    setVoiceParsing(false);
     setShowTranscript(false);
+    setPendingVoiceTranscript(null);
     voice.resetTranscript();
-    if (!q) {
+
+    if (!result.ok) {
+      // Graceful fallback: search with the raw (edited) transcript.
+      setQuery(transcript);
+      goToResults(loc, {q: transcript});
       return;
     }
-    setQuery(q);
-    beginSearch({q});
+
+    const parsedQ = result.data.parsed_query?.trim() || transcript;
+    setQuery(parsedQ);
+    setLocation({
+      lat: result.data.parsed_lat,
+      lng: result.data.parsed_lng,
+      source: 'manual',
+      areaLabel: result.data.parsed_area_label || loc.areaLabel,
+    });
+    goToResults(
+      {
+        lat: result.data.parsed_lat,
+        lng: result.data.parsed_lng,
+        source: 'manual',
+        areaLabel: result.data.parsed_area_label || loc.areaLabel,
+      },
+      {
+        q: parsedQ,
+        service_category_id: result.data.service_category_id ?? undefined,
+        categoryLabel: parsedQ,
+      },
+    );
+  };
+
+  const onVoiceSearch = () => {
+    const transcript = editableTranscript.trim();
+    if (!transcript) {
+      return;
+    }
+    if (location) {
+      runVoiceIntentSearch(location, transcript);
+      return;
+    }
+    // Need an area first; resume voice search after location is chosen.
+    setPendingVoiceTranscript(transcript);
+    setShowTranscript(false);
+    setPromptOpen(true);
   };
 
   const onVoiceCancel = () => {
     setShowTranscript(false);
+    setPendingVoiceTranscript(null);
+    setEditableTranscript('');
     voice.resetTranscript();
     voice.clearError();
   };
@@ -189,6 +251,13 @@ export function DiscoverHomeScreen({navigation}: Props) {
     }
     const loc = await cacheGpsLocation(coords);
     setLocation(loc);
+    if (pendingVoiceTranscript) {
+      const transcript = pendingVoiceTranscript;
+      setPendingVoiceTranscript(null);
+      setShowTranscript(true);
+      await runVoiceIntentSearch(loc, transcript);
+      return;
+    }
     if (pendingSearch) {
       goToResults(loc, pendingSearch);
       setPendingSearch(null);
@@ -214,6 +283,13 @@ export function DiscoverHomeScreen({navigation}: Props) {
     };
     setLocation(loc);
     setPickerOpen(false);
+    if (pendingVoiceTranscript) {
+      const transcript = pendingVoiceTranscript;
+      setPendingVoiceTranscript(null);
+      setShowTranscript(true);
+      await runVoiceIntentSearch(loc, transcript);
+      return;
+    }
     if (pendingSearch) {
       goToResults(loc, pendingSearch);
       setPendingSearch(null);
@@ -499,10 +575,12 @@ export function DiscoverHomeScreen({navigation}: Props) {
 
       <VoiceTranscriptModal
         visible={showTranscript}
-        transcript={voice.transcript}
+        transcript={editableTranscript}
+        onChangeTranscript={setEditableTranscript}
         onEditText={onVoiceEditText}
         onSearch={onVoiceSearch}
         onCancel={onVoiceCancel}
+        isParsing={voiceParsing}
       />
 
       <VoicePermissionModal

@@ -2,7 +2,10 @@
  * @format
  */
 
-import {lookupNigerianCity} from '../src/data/nigerianCities';
+import {
+  buildCityLookupMap,
+  lookupNigerianCity,
+} from '../src/data/nigerianCities';
 
 test('Lagos returns Lagos centroid', () => {
   const city = lookupNigerianCity('Lagos');
@@ -17,6 +20,20 @@ test('lagos is case-insensitive', () => {
   expect(city?.displayName).toBe('Lagos');
 });
 
+test('Yaba and Ikeja resolve for voice lookup', () => {
+  expect(lookupNigerianCity('Yaba')?.lat).toBe(6.5095);
+  expect(lookupNigerianCity('Ikeja')?.lng).toBe(3.3515);
+});
+
 test('Narnia returns null (unrecognised)', () => {
   expect(lookupNigerianCity('Narnia')).toBeNull();
+});
+
+test('buildCityLookupMap includes yaba key for backend', () => {
+  const map = buildCityLookupMap();
+  expect(map.yaba).toEqual({
+    lat: 6.5095,
+    lng: 3.3711,
+    display_name: 'Yaba',
+  });
 });

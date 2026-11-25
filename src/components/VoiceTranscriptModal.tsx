@@ -1,25 +1,37 @@
 import React from 'react';
-import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {useTheme} from '../theme/ThemeProvider';
 
 type Props = {
   visible: boolean;
   transcript: string;
+  onChangeTranscript: (text: string) => void;
   onEditText: () => void;
   onSearch: () => void;
   onCancel: () => void;
+  isParsing?: boolean;
 };
 
 /**
- * Part A harness: preview STT transcript before search.
- * Does not send audio or transcript to the backend.
+ * Preview + edit STT transcript before search.
+ * Does not send audio to the backend — only the edited text on Search.
  */
 export function VoiceTranscriptModal({
   visible,
   transcript,
+  onChangeTranscript,
   onEditText,
   onSearch,
   onCancel,
+  isParsing = false,
 }: Props) {
   const {colors, tokens} = useTheme();
 
@@ -47,48 +59,71 @@ export function VoiceTranscriptModal({
             ]}>
             You said
           </Text>
-          <Text
-            style={[styles.transcript, {color: colors.textPrimary}]}
-            testID="voice-transcript-text">
-            {transcript}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit Text"
-            onPress={onEditText}
+          <TextInput
+            value={transcript}
+            onChangeText={onChangeTranscript}
+            editable={!isParsing}
+            multiline
+            accessibilityLabel="Edit voice transcript"
+            testID="voice-transcript-text"
             style={[
-              styles.secondaryBtn,
+              styles.transcriptInput,
               {
-                borderColor: colors.brandDeepBlue,
+                color: colors.textPrimary,
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceMuted,
                 minHeight: tokens.touch.minTouch,
               },
-            ]}>
-            <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-              Edit Text
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Search with voice result"
-            onPress={onSearch}
-            style={[
-              styles.primaryBtn,
-              {
-                backgroundColor: tokens.gradients.primaryButton.solid,
-                minHeight: tokens.touch.minTouch,
-              },
-            ]}>
-            <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
-              Search
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel voice result"
-            onPress={onCancel}
-            style={[styles.cancelBtn, {minHeight: tokens.touch.minTouch}]}>
-            <Text style={{color: colors.textSecondary}}>Cancel</Text>
-          </Pressable>
+            ]}
+          />
+          {isParsing ? (
+            <View style={styles.parsingRow} testID="voice-parsing">
+              <ActivityIndicator color={colors.brandDeepBlue} />
+              <Text style={{color: colors.textSecondary, marginLeft: 8}}>
+                Understanding your request…
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit Text"
+                onPress={onEditText}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  Edit Text
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Search with voice result"
+                onPress={onSearch}
+                style={[
+                  styles.primaryBtn,
+                  {
+                    backgroundColor: tokens.gradients.primaryButton.solid,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                  Search
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel voice result"
+                onPress={onCancel}
+                style={[styles.cancelBtn, {minHeight: tokens.touch.minTouch}]}>
+                <Text style={{color: colors.textSecondary}}>Cancel</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
     </Modal>
@@ -165,6 +200,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     marginBottom: 8,
+  },
+  transcriptInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlignVertical: 'top',
+  },
+  parsingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
   },
   primaryBtn: {
     borderRadius: 12,

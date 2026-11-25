@@ -113,7 +113,7 @@ test('DiscoverHome transcribed shows You said modal', async () => {
     tree.root.findByProps({testID: 'voice-transcript-modal'}).props.visible,
   ).toBe(true);
   expect(
-    tree.root.findByProps({testID: 'voice-transcript-text'}).props.children,
+    tree.root.findByProps({testID: 'voice-transcript-text'}).props.value,
   ).toBe('I need a plumber');
 });
 
