@@ -198,8 +198,42 @@ test('DiscoverHome Search with no location opens permission prompt', async () =>
 });
 
 test('ProviderDetailScreen renders Login to call without preview gate', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      provider: {
+        id: 1,
+        display_name: 'Ada Fixes',
+        profile_type: 'individual',
+        is_mobile: true,
+        is_discoverable: true,
+        availability_label: 'Available',
+        coverage_summary: {
+          label: 'Covers Yaba',
+          named_areas: ['Yaba'],
+          is_mobile: true,
+          covers_all_services: false,
+        },
+        services: [{id: 1, name: 'Plumbing', slug: 'plumbing'}],
+        average_rating: 4.5,
+        total_reviews: 2,
+        recent_reviews: [
+          {
+            id: 10,
+            rating: 5,
+            text: 'Great work',
+            provider_response: null,
+            created_at: null,
+            customer_name_masked: 'Customer •••1234',
+          },
+        ],
+      },
+    }),
+  });
+
   let tree: ReactTestRenderer.ReactTestRenderer;
-  await ReactTestRenderer.act(() => {
+  await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
       wrap(
         <ProviderDetailScreen
@@ -222,6 +256,7 @@ test('ProviderDetailScreen renders Login to call without preview gate', async ()
         />,
       ),
     );
+    await Promise.resolve();
   });
   expect(tree!.root.findByProps({testID: 'screen-ProviderDetail'})).toBeTruthy();
   expect(tree!.root.findByProps({testID: 'login-to-call'})).toBeTruthy();

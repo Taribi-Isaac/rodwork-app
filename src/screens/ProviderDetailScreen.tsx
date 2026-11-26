@@ -1,5 +1,6 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,11 +14,24 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {ReportModal} from '../components/ReportModal';
 import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
-import {formatDistanceKm} from '../lib/api';
+import {
+  fetchPublicProvider,
+  formatDistanceKm,
+  type PublicProviderDetail,
+} from '../lib/api';
 import {recordRecentContact} from '../lib/recentContacts';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
+
+function starLabel(rating: number | null | undefined): string {
+  if (rating == null || Number.isNaN(rating)) {
+    return 'No ratings yet';
+  }
+  const full = Math.round(rating);
+  const stars = '★'.repeat(Math.max(0, Math.min(5, full))).padEnd(5, '☆');
+  return `${stars} ${rating.toFixed(1)}`;
+}
 
 /**
  * Provider detail + Call Now CTA.
@@ -28,6 +42,9 @@ export function ProviderDetailScreen({navigation, route}: Props) {
   const {isAuthenticated} = useAuth();
   const {provider} = route.params;
   const [reportOpen, setReportOpen] = useState(false);
+  const [detail, setDetail] = useState<PublicProviderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     recordRecentContact({
@@ -36,13 +53,40 @@ export function ProviderDetailScreen({navigation, route}: Props) {
     }).catch(() => {});
   }, [provider.display_name, provider.provider_id]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError(null);
+      const result = await fetchPublicProvider(provider.provider_id);
+      if (cancelled) {
+        return;
+      }
+      if (!result.ok) {
+        setLoadError(result.error.message);
+        setDetail(null);
+        setLoading(false);
+        return;
+      }
+      setDetail(result.data.provider);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [provider.provider_id]);
+
+  const displayName = detail?.display_name ?? provider.display_name ?? 'Provider';
+  const availability =
+    detail?.availability_label ?? provider.availability_label ?? 'Availability unknown';
+
   const onCallPress = () => {
     if (isAuthenticated) {
       navigation.navigate('CallGate', {
-        providerName: provider.display_name ?? 'Provider',
+        providerName: displayName,
         providerId: provider.provider_id,
         approximate_distance_km: provider.approximate_distance_km,
-        availability_label: provider.availability_label,
+        availability_label: availability,
       });
       return;
     }
@@ -53,6 +97,11 @@ export function ProviderDetailScreen({navigation, route}: Props) {
       params: {returnTo: {type: 'provider', provider}},
     });
   };
+
+  const topReviews = useMemo(
+    () => (detail?.recent_reviews ?? []).slice(0, 3),
+    [detail?.recent_reviews],
+  );
 
   return (
     <SafeAreaView
@@ -66,58 +115,160 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
-          <Text
-            style={[
-              styles.name,
-              {
-                color: colors.textPrimary,
-                fontSize: tokens.typography.sizeXl,
-                flexWrap: 'wrap',
-              },
-            ]}>
-            {provider.display_name ?? 'Provider'}
-          </Text>
-          <View style={styles.distanceRow}>
-            <Text style={styles.pin} accessible={false}>
-              📍
-            </Text>
-            <Text style={{color: colors.textSecondary, marginBottom: 0}}>
-              {formatDistanceKm(provider.approximate_distance_km)}
-            </Text>
-          </View>
-          <View style={[styles.metaRow, {flexWrap: 'wrap'}]}>
+          <View style={styles.hero}>
             <Text
-              style={{
-                color: colors.textPrimary,
-                flex: 1,
-                flexWrap: 'wrap',
-                minWidth: '50%',
-              }}>
-              {provider.availability_label}
+              style={[
+                styles.name,
+                {
+                  color: colors.textPrimary,
+                  fontSize: tokens.typography.sizeXl,
+                },
+              ]}>
+              {displayName}
             </Text>
-            {provider.is_live_nearby ? (
+            <Text
+              style={[styles.stars, {color: colors.brandDeepBlue}]}
+              accessibilityLabel={starLabel(detail?.average_rating)}>
+              {starLabel(detail?.average_rating)}
+              {detail != null && detail.total_reviews > 0
+                ? ` · ${detail.total_reviews} review${detail.total_reviews === 1 ? '' : 's'}`
+                : ''}
+            </Text>
+            <View style={styles.distanceRow}>
+              <Text style={styles.pin} accessible={false}>
+                📍
+              </Text>
+              <Text style={{color: colors.textSecondary}}>
+                {formatDistanceKm(provider.approximate_distance_km)}
+              </Text>
+            </View>
+            <View style={[styles.metaRow, {flexWrap: 'wrap'}]}>
               <View
-                style={[styles.livePill, {backgroundColor: colors.brandCyan}]}
-                accessibilityLabel="Live now">
-                <Text
-                  style={{
-                    // Deep blue on cyan — WCAG AA contrast.
-                    color: colors.brandDeepBlue,
-                    fontWeight: '700',
-                    fontSize: 12,
-                  }}>
-                  Live now
+                style={[
+                  styles.badge,
+                  {backgroundColor: colors.surfaceMuted, borderColor: colors.border},
+                ]}>
+                <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
+                  {availability}
                 </Text>
               </View>
+              {provider.is_live_nearby ? (
+                <View
+                  style={[styles.livePill, {backgroundColor: colors.brandCyan}]}
+                  accessibilityLabel="Live now">
+                  <Text
+                    style={{
+                      color: colors.brandDeepBlue,
+                      fontWeight: '700',
+                      fontSize: 12,
+                    }}>
+                    Live now
+                  </Text>
+                </View>
+              ) : null}
+              {detail?.is_mobile ? (
+                <View
+                  style={[
+                    styles.badge,
+                    {backgroundColor: colors.brandCyan + '33', borderColor: colors.brandCyan},
+                  ]}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                    Mobile
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            {detail?.coverage_summary?.label ? (
+              <Text style={{color: colors.textSecondary, marginTop: 8}}>
+                {detail.coverage_summary.label}
+              </Text>
             ) : null}
           </View>
-          <Text
-            style={[
-              styles.about,
-              {color: colors.textSecondary, flexWrap: 'wrap'},
-            ]}>
-            More about this provider coming soon
-          </Text>
+
+          {loading ? (
+            <ActivityIndicator
+              testID="provider-detail-loading"
+              color={colors.brandDeepBlue}
+              style={{marginVertical: 24}}
+            />
+          ) : null}
+
+          {loadError ? (
+            <Text style={{color: colors.danger, marginBottom: 16}}>{loadError}</Text>
+          ) : null}
+
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+              Services
+            </Text>
+            {detail == null && loading ? (
+              <Text style={{color: colors.textSecondary}}>Loading services…</Text>
+            ) : (detail?.services?.length ?? 0) === 0 ? (
+              <Text style={{color: colors.textSecondary}}>
+                {detail?.coverage_summary?.covers_all_services
+                  ? 'Covers all service categories in their area.'
+                  : 'Service categories will appear here when listed.'}
+              </Text>
+            ) : (
+              <View style={styles.chips}>
+                {detail!.services.map(service => (
+                  <View
+                    key={service.id}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
+                      {service.name}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+              Reviews
+            </Text>
+            {topReviews.length === 0 ? (
+              <Text style={{color: colors.textSecondary}}>
+                No reviews yet for this provider.
+              </Text>
+            ) : (
+              topReviews.map(review => (
+                <View
+                  key={review.id}
+                  style={[
+                    styles.reviewCard,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                  ]}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
+                    {starLabel(review.rating)}
+                  </Text>
+                  <Text style={{color: colors.textSecondary, marginTop: 4}}>
+                    {review.customer_name_masked}
+                  </Text>
+                  {review.text ? (
+                    <Text
+                      style={{
+                        color: colors.textPrimary,
+                        marginTop: 8,
+                        lineHeight: 22,
+                      }}>
+                      {review.text}
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </View>
 
           {isAuthenticated ? (
             <Pressable
@@ -218,7 +369,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
         <ReportModal
           visible={reportOpen}
           providerId={provider.provider_id}
-          providerName={provider.display_name ?? 'Provider'}
+          providerName={displayName}
           onClose={() => setReportOpen(false)}
         />
       </KeyboardAvoidingView>
@@ -230,7 +381,9 @@ const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
   scroll: {padding: 24, paddingBottom: 16},
+  hero: {marginBottom: 20},
   name: {fontWeight: '700', marginBottom: 8},
+  stars: {fontWeight: '700', marginBottom: 8, fontSize: 15},
   distanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -242,14 +395,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 4,
+  },
+  badge: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   livePill: {
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  about: {fontSize: 15, marginBottom: 24, lineHeight: 24},
+  section: {marginBottom: 24},
+  sectionTitle: {fontSize: 18, fontWeight: '700', marginBottom: 12},
+  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  chip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  reviewCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+  },
   reportBtn: {
     borderWidth: 1,
     borderRadius: 12,

@@ -234,6 +234,48 @@ export function logDiscoveryDevRequest(
   });
 }
 
+export type PublicProviderService = {
+  id: number;
+  name: string;
+  slug: string;
+};
+
+export type PublicProviderReview = {
+  id: number;
+  rating: number;
+  text: string | null;
+  provider_response: string | null;
+  created_at: string | null;
+  customer_name_masked: string;
+};
+
+export type PublicProviderDetail = {
+  id: number;
+  display_name: string | null;
+  profile_type: string | null;
+  is_mobile: boolean;
+  is_discoverable: boolean;
+  availability_label: string;
+  coverage_summary: {
+    label: string;
+    named_areas: string[];
+    is_mobile: boolean;
+    covers_all_services: boolean;
+  };
+  services: PublicProviderService[];
+  average_rating: number | null;
+  total_reviews: number;
+  recent_reviews: PublicProviderReview[];
+};
+
+export async function fetchPublicProvider(
+  providerId: number,
+): Promise<ApiResult<{provider: PublicProviderDetail}>> {
+  return apiRequest<{provider: PublicProviderDetail}>(
+    `/api/providers/${providerId}`,
+  );
+}
+
 export async function discoverProviders(
   params: DiscoverProvidersParams,
 ): Promise<ApiResult<DiscoveryResponse>> {
