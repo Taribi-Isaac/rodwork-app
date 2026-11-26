@@ -64,9 +64,19 @@ export function ResultsScreen({navigation, route}: Props) {
           setPickerOpen(true);
           return;
         }
-        setErrorMessage(
-          "We couldn't load providers. Check your connection and try again.",
-        );
+        if (
+          typeof __DEV__ !== 'undefined' &&
+          __DEV__ &&
+          (result.error.code === 'network_error' || result.status === 0)
+        ) {
+          setErrorMessage(
+            "Couldn't reach the API. On a physical Android device run `adb reverse tcp:8000 tcp:8000` (or set DEV_API_BASE_URL_OVERRIDE to your Mac LAN IP), and ensure `php artisan serve --host=0.0.0.0 --port=8000` is running.",
+          );
+        } else {
+          setErrorMessage(
+            "We couldn't load providers. Check your connection and try again.",
+          );
+        }
         setState('error');
         return;
       }

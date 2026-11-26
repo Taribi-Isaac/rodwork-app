@@ -100,6 +100,19 @@ export async function apiRequest<T = unknown>(
   path: string,
   init: RequestInit = {},
 ): Promise<ApiResult<T>> {
+  if (!API_BASE_URL) {
+    return {
+      ok: false,
+      status: 0,
+      error: {
+        status: 'error',
+        code: 'network_error',
+        message:
+          'API base URL is not configured. In __DEV__, check src/config/api.ts / adb reverse.',
+      },
+    };
+  }
+
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
