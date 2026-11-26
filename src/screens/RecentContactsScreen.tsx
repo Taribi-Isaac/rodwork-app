@@ -5,12 +5,15 @@ import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {ReportModal} from '../components/ReportModal';
 import {ReviewModal} from '../components/ReviewModal';
 import {useAuth} from '../contexts/AuthContext';
-import {useTheme} from '../theme/ThemeProvider';
+import {revokeLocationShare} from '../lib/api';
 import {
+  clearLocationShareFromRecentContact,
+  isLocationShareActive,
   loadRecentContacts,
   markRecentContactReviewed,
   type RecentContact,
 } from '../lib/recentContacts';
+import {useTheme} from '../theme/ThemeProvider';
 import type {RootTabParamList} from '../navigation/types';
 
 type Props = Partial<BottomTabScreenProps<RootTabParamList, 'RecentContacts'>>;
@@ -36,6 +39,8 @@ export function RecentContactsScreen({navigation}: Props = {}) {
   const [reviewTarget, setReviewTarget] = useState<RecentContact | null>(null);
   const [reportTarget, setReportTarget] = useState<RecentContact | null>(null);
   const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [stopError, setStopError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     loadRecentContacts().then(list => {
@@ -67,6 +72,16 @@ export function RecentContactsScreen({navigation}: Props = {}) {
       <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
         Recently viewed providers
       </Text>
+      {stopError ? (
+        <Text
+          style={{
+            color: colors.danger,
+            paddingHorizontal: 24,
+            marginBottom: 8,
+          }}>
+          {stopError}
+        </Text>
+      ) : null}
 
       {loaded && rows.length === 0 ? (
         <View style={styles.empty} testID="recent-empty">
@@ -84,6 +99,7 @@ export function RecentContactsScreen({navigation}: Props = {}) {
           renderItem={({item}) => {
             const canReview =
               typeof item.contactReferenceId === 'number' && !item.reviewed;
+            const sharing = isLocationShareActive(item);
             return (
               <View
                 style={[
@@ -148,6 +164,46 @@ export function RecentContactsScreen({navigation}: Props = {}) {
                     ]}>
                     <Text style={{color: colors.danger, fontWeight: '800'}}>
                       Report Provider
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {sharing && item.locationShareToken ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Stop Sharing"
+                    testID={`stop-share-${item.providerId}`}
+                    disabled={revokingId === item.providerId}
+                    onPress={() => {
+                      const token = item.locationShareToken;
+                      if (!token) {
+                        return;
+                      }
+                      setStopError(null);
+                      setRevokingId(item.providerId);
+                      revokeLocationShare(token)
+                        .then(async result => {
+                          if (!result.ok) {
+                            setStopError(result.error.message);
+                            return;
+                          }
+                          await clearLocationShareFromRecentContact(
+                            item.providerId,
+                          );
+                          refresh();
+                        })
+                        .finally(() => setRevokingId(null));
+                    }}
+                    style={[
+                      styles.reviewBtn,
+                      {
+                        borderColor: colors.danger,
+                        minHeight: tokens.touch.minTouch,
+                      },
+                    ]}>
+                    <Text style={{color: colors.danger, fontWeight: '800'}}>
+                      {revokingId === item.providerId
+                        ? 'Stopping…'
+                        : 'Stop Sharing'}
                     </Text>
                   </Pressable>
                 ) : null}

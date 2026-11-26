@@ -806,6 +806,64 @@ export type PremiumVerifyResponse = {
   premium_expires_at?: string | null;
 };
 
+export type LocationShareCreateResponse = {
+  share_token: string;
+  expires_at: string | null;
+};
+
+export type LocationShareTrackResponse = {
+  lat: number;
+  lng: number;
+  expires_at: string | null;
+  customer_first_name: string;
+};
+
+export type ProviderActiveShare = {
+  token: string;
+  lat: number;
+  lng: number;
+  expires_at: string | null;
+  customer_first_name: string;
+  minutes_remaining: number;
+};
+
+export async function createLocationShare(input: {
+  provider_id: number;
+  duration_minutes: 15 | 30 | 60 | 120;
+  lat: number;
+  lng: number;
+}): Promise<ApiResult<LocationShareCreateResponse>> {
+  return apiRequest<LocationShareCreateResponse>('/api/location/share', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function revokeLocationShare(
+  token: string,
+): Promise<ApiResult<{status: string}>> {
+  return apiRequest<{status: string}>(
+    `/api/location/revoke/${encodeURIComponent(token)}`,
+    {method: 'POST', body: JSON.stringify({})},
+  );
+}
+
+export async function trackLocationShare(
+  token: string,
+): Promise<ApiResult<LocationShareTrackResponse>> {
+  return apiRequest<LocationShareTrackResponse>(
+    `/api/location/track/${encodeURIComponent(token)}`,
+  );
+}
+
+export async function fetchProviderActiveShares(): Promise<
+  ApiResult<{data: ProviderActiveShare[]}>
+> {
+  return apiRequest<{data: ProviderActiveShare[]}>(
+    '/api/provider/active-shares',
+  );
+}
+
 export async function initializePremiumPayment(
   purpose: 'premium' = 'premium',
 ): Promise<ApiResult<PremiumInitializeResponse>> {

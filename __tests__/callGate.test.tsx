@@ -190,7 +190,13 @@ test('authorizeCall allow → handoff → Linking.openURL', async () => {
   expect(api.reportHandoffOutcome).toHaveBeenCalledWith('ho_1', 'unknown');
   const {detectOutcome} = require('../src/lib/handoffOutcome');
   expect(detectOutcome).toHaveBeenCalledWith('ho_1');
-  expect(nav.popToTop).toHaveBeenCalled();
+  expect(nav.popToTop).not.toHaveBeenCalled();
+  expect(
+    tree.root.findByProps({testID: 'callgate-share-offer'}),
+  ).toBeTruthy();
+  expect(
+    tree.root.findByProps({testID: 'callgate-share-location'}),
+  ).toBeTruthy();
   openURL.mockRestore();
 });
 

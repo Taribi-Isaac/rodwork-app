@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   AppState,
   type AppStateStatus,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,10 +21,13 @@ import {
 import {PremiumBadge} from '../../components/PremiumBadge';
 import {useAuth} from '../../contexts/AuthContext';
 import {
+  fetchProviderActiveShares,
   getProviderAvailability,
   getProviderOnboardingState,
   startProviderOnboarding,
+  trackLocationShare,
   updateAvailability,
+  type ProviderActiveShare,
   type ProviderAvailabilityResponse,
   type ProviderOnboardingSnapshot,
 } from '../../lib/api';
@@ -55,6 +59,10 @@ export function ProviderHomeScreen() {
   const [shareLocation, setShareLocation] = useState(false);
   const [locationActive, setLocationActive] = useState(false);
   const [locationMessage, setLocationMessage] = useState('Location off');
+  const [activeShares, setActiveShares] = useState<ProviderActiveShare[]>([]);
+  const [openingShareToken, setOpeningShareToken] = useState<string | null>(
+    null,
+  );
   const pingRef = useRef<LocationPingController | null>(null);
   const shareDesiredRef = useRef(false);
 
@@ -122,8 +130,15 @@ export function ProviderHomeScreen() {
         } else {
           setAvailability(null);
         }
+        const shares = await fetchProviderActiveShares();
+        if (shares.ok) {
+          setActiveShares(shares.data.data ?? []);
+        } else {
+          setActiveShares([]);
+        }
       } else {
         setAvailability(null);
+        setActiveShares([]);
         shareDesiredRef.current = false;
         setShareLocation(false);
         stopPings();
@@ -134,6 +149,33 @@ export function ProviderHomeScreen() {
       setLoading(false);
     }
   }, [stopPings]);
+
+  const openCustomerLocation = async (share: ProviderActiveShare) => {
+    setOpeningShareToken(share.token);
+    setError(null);
+    try {
+      const tracked = await trackLocationShare(share.token);
+      if (!tracked.ok) {
+        setError(tracked.error.message);
+        await load();
+        return;
+      }
+      const {lat, lng} = tracked.data;
+      const geoUrl = `geo:${lat},${lng}?q=${lat},${lng}`;
+      const supported = await Linking.canOpenURL(geoUrl);
+      if (supported) {
+        await Linking.openURL(geoUrl);
+        return;
+      }
+      await Linking.openURL(
+        `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+      );
+    } catch {
+      setError('Could not open maps for this location.');
+    } finally {
+      setOpeningShareToken(null);
+    }
+  };
 
   useEffect(() => {
     if (authLoading) {
@@ -335,6 +377,59 @@ export function ProviderHomeScreen() {
           {isPremium ? <PremiumBadge /> : null}
         </View>
 
+        {activeShares.length > 0 ? (
+          <View style={{gap: 12, marginBottom: 20}} testID="active-shares-list">
+            {activeShares.map(share => (
+              <View
+                key={share.token}
+                style={[
+                  styles.activeShareCard,
+                  {
+                    backgroundColor: '#E8FFF8',
+                    borderColor: colors.brandCyan,
+                  },
+                ]}
+                testID={`active-share-${share.token}`}>
+                <Text
+                  style={{
+                    color: colors.brandDeepBlue,
+                    fontWeight: '800',
+                    fontSize: 18,
+                  }}>
+                  Customer is waiting for you
+                </Text>
+                <Text style={{color: colors.brandDeepBlue, marginTop: 6}}>
+                  {share.customer_first_name} shared their location. Expires in{' '}
+                  {Math.max(1, share.minutes_remaining)}m.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View Location"
+                  testID={`view-location-${share.token}`}
+                  disabled={openingShareToken === share.token}
+                  onPress={() => {
+                    openCustomerLocation(share).catch(() => {});
+                  }}
+                  style={[
+                    styles.btn,
+                    {
+                      marginTop: 12,
+                      backgroundColor: colors.brandDeepBlue,
+                      minHeight: tokens.touch.minTouch,
+                      opacity: openingShareToken === share.token ? 0.7 : 1,
+                    },
+                  ]}>
+                  <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
+                    {openingShareToken === share.token
+                      ? 'Opening…'
+                      : 'View Location'}
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <View
           style={[
             styles.statusCard,
@@ -513,6 +608,11 @@ const styles = StyleSheet.create({
   },
   premiumCard: {
     marginTop: 24,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+  },
+  activeShareCard: {
     borderWidth: 1,
     borderRadius: 16,
     padding: 16,

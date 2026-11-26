@@ -9,6 +9,8 @@ export type RecentContact = {
   lastViewedAt: string;
   contactReferenceId?: number;
   reviewed?: boolean;
+  locationShareToken?: string;
+  locationShareExpiresAt?: string;
 };
 
 function isRecentContact(value: unknown): value is RecentContact {
@@ -21,6 +23,14 @@ function isRecentContact(value: unknown): value is RecentContact {
     typeof row.name === 'string' &&
     typeof row.lastViewedAt === 'string'
   );
+}
+
+export function isLocationShareActive(contact: RecentContact, now = Date.now()): boolean {
+  if (!contact.locationShareToken || !contact.locationShareExpiresAt) {
+    return false;
+  }
+  const expires = new Date(contact.locationShareExpiresAt).getTime();
+  return Number.isFinite(expires) && expires > now;
 }
 
 export async function loadRecentContacts(): Promise<RecentContact[]> {
@@ -51,6 +61,8 @@ export async function recordRecentContact(input: {
   name: string;
   contactReferenceId?: number;
   reviewed?: boolean;
+  locationShareToken?: string;
+  locationShareExpiresAt?: string;
 }): Promise<RecentContact[]> {
   const now = new Date().toISOString();
   const existing = await loadRecentContacts();
@@ -64,6 +76,10 @@ export async function recordRecentContact(input: {
         input.contactReferenceId ?? previous?.contactReferenceId,
       reviewed:
         input.reviewed !== undefined ? input.reviewed : previous?.reviewed,
+      locationShareToken:
+        input.locationShareToken ?? previous?.locationShareToken,
+      locationShareExpiresAt:
+        input.locationShareExpiresAt ?? previous?.locationShareExpiresAt,
     },
     ...existing.filter(row => row.providerId !== input.providerId),
   ].slice(0, RECENT_CONTACTS_LIMIT);
@@ -74,6 +90,48 @@ export async function recordRecentContact(input: {
     // Storage failures must not block ProviderDetail.
   }
   return next;
+}
+
+export async function attachLocationShareToRecentContact(input: {
+  providerId: number;
+  token: string;
+  expiresAt: string | null;
+}): Promise<void> {
+  const existing = await loadRecentContacts();
+  const next = existing.map(row =>
+    row.providerId === input.providerId
+      ? {
+          ...row,
+          locationShareToken: input.token,
+          locationShareExpiresAt: input.expiresAt ?? undefined,
+        }
+      : row,
+  );
+  try {
+    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearLocationShareFromRecentContact(
+  providerId: number,
+): Promise<void> {
+  const existing = await loadRecentContacts();
+  const next = existing.map(row =>
+    row.providerId === providerId
+      ? {
+          ...row,
+          locationShareToken: undefined,
+          locationShareExpiresAt: undefined,
+        }
+      : row,
+  );
+  try {
+    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
 }
 
 export async function markRecentContactReviewed(
