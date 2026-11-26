@@ -14,6 +14,7 @@ import {LoginPhoneScreen} from '../screens/auth/LoginPhoneScreen';
 import {LoginOtpScreen} from '../screens/auth/LoginOtpScreen';
 import {PendingReviewHost} from '../components/PendingReviewHost';
 import {ProviderHomeScreen} from '../screens/provider/ProviderHomeScreen';
+import {PremiumScreen} from '../screens/provider/PremiumScreen';
 import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
 import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
 import {ProviderReviewsScreen} from '../screens/provider/ProviderReviewsScreen';
@@ -21,6 +22,7 @@ import {useTheme} from '../theme/ThemeProvider';
 import type {
   AuthStackParamList,
   DiscoverStackParamList,
+  ProviderHomeStackParamList,
   RootStackParamList,
   RootTabParamList,
 } from './types';
@@ -28,6 +30,8 @@ import type {
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DiscoverStack = createNativeStackNavigator<DiscoverStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const ProviderHomeStack =
+  createNativeStackNavigator<ProviderHomeStackParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function DiscoverStackNavigator() {
@@ -124,6 +128,29 @@ function CustomerTabs() {
   );
 }
 
+function ProviderHomeStackNavigator() {
+  const {colors} = useTheme();
+  return (
+    <ProviderHomeStack.Navigator
+      screenOptions={{
+        headerStyle: {backgroundColor: colors.surface},
+        headerTintColor: colors.brandDeepBlue,
+        headerTitleStyle: {color: colors.textPrimary},
+      }}>
+      <ProviderHomeStack.Screen
+        name="ProviderHomeMain"
+        component={ProviderHomeScreen}
+        options={{headerShown: false, title: 'Home'}}
+      />
+      <ProviderHomeStack.Screen
+        name="Premium"
+        component={PremiumScreen}
+        options={{title: 'Go Premium'}}
+      />
+    </ProviderHomeStack.Navigator>
+  );
+}
+
 function ProviderTabs() {
   const {colors} = useTheme();
   return (
@@ -136,7 +163,7 @@ function ProviderTabs() {
       }}>
       <Tab.Screen
         name="ProviderHome"
-        component={ProviderHomeScreen}
+        component={ProviderHomeStackNavigator}
         options={{
           title: 'Home',
           tabBarLabel: 'Home',

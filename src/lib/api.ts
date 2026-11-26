@@ -31,6 +31,7 @@ export type DiscoveryProvider = {
   is_live_nearby: boolean;
   availability_label: string;
   coverage_label?: string;
+  is_premium?: boolean;
 };
 
 export type DiscoveryResponse = {
@@ -255,6 +256,8 @@ export type PublicProviderDetail = {
   profile_type: string | null;
   is_mobile: boolean;
   is_discoverable: boolean;
+  is_premium?: boolean;
+  premium_expires_at?: string | null;
   availability_label: string;
   coverage_summary: {
     label: string;
@@ -782,7 +785,44 @@ export type ProviderOnboardingProfile = {
   profile_type: string | null;
   is_mobile: boolean;
   is_discoverable: boolean;
+  is_premium?: boolean;
+  premium_expires_at?: string | null;
 };
+
+export type PremiumInitializeResponse = {
+  authorization_url: string;
+  access_code: string;
+  reference: string;
+  public_key: string;
+  amount: number;
+  currency: string;
+};
+
+export type PremiumVerifyResponse = {
+  success: boolean;
+  status: string;
+  reference: string;
+  is_premium?: boolean;
+  premium_expires_at?: string | null;
+};
+
+export async function initializePremiumPayment(
+  purpose: 'premium' = 'premium',
+): Promise<ApiResult<PremiumInitializeResponse>> {
+  return apiRequest<PremiumInitializeResponse>('/api/payments/initialize', {
+    method: 'POST',
+    body: JSON.stringify({purpose}),
+  });
+}
+
+export async function verifyPremiumPayment(
+  reference: string,
+): Promise<ApiResult<PremiumVerifyResponse>> {
+  return apiRequest<PremiumVerifyResponse>('/api/payments/verify', {
+    method: 'POST',
+    body: JSON.stringify({reference}),
+  });
+}
 
 export type ProviderOnboardingSnapshot = {
   state: string;

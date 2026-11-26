@@ -24,6 +24,7 @@ import {
   setManualLocation,
   type SearchLocation,
 } from '../lib/location';
+import {PremiumBadge} from '../components/PremiumBadge';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'Results'>;
@@ -166,15 +167,19 @@ export function ResultsScreen({navigation, route}: Props) {
         },
       ]}>
       <View style={styles.rowBody}>
-        <Text
-          style={{
-            color: colors.textPrimary,
-            fontSize: tokens.typography.sizeMd,
-            fontWeight: '700',
-            flexWrap: 'wrap',
-          }}>
-          {item.display_name ?? 'Provider'}
-        </Text>
+        <View style={styles.nameRow}>
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontSize: tokens.typography.sizeMd,
+              fontWeight: '700',
+              flexWrap: 'wrap',
+              flexShrink: 1,
+            }}>
+            {item.display_name ?? 'Provider'}
+          </Text>
+          {item.is_premium ? <PremiumBadge /> : null}
+        </View>
         <View style={styles.distanceRow}>
           <Text style={styles.pin} accessible={false}>
             📍
@@ -405,6 +410,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   rowBody: {flex: 1, paddingVertical: 12, gap: 2, paddingRight: 8},
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
   distanceRow: {
     flexDirection: 'row',
     alignItems: 'center',

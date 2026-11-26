@@ -20,6 +20,7 @@ import {
   type PublicProviderDetail,
 } from '../lib/api';
 import {recordRecentContact} from '../lib/recentContacts';
+import {PremiumBadge} from '../components/PremiumBadge';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
@@ -116,16 +117,22 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
           <View style={styles.hero}>
-            <Text
-              style={[
-                styles.name,
-                {
-                  color: colors.textPrimary,
-                  fontSize: tokens.typography.sizeXl,
-                },
-              ]}>
-              {displayName}
-            </Text>
+            <View style={styles.nameRow}>
+              <Text
+                style={[
+                  styles.name,
+                  {
+                    color: colors.textPrimary,
+                    fontSize: tokens.typography.sizeXl,
+                    flexShrink: 1,
+                  },
+                ]}>
+                {displayName}
+              </Text>
+              {detail?.is_premium || provider.is_premium ? (
+                <PremiumBadge />
+              ) : null}
+            </View>
             <Text
               style={[styles.stars, {color: colors.brandDeepBlue}]}
               accessibilityLabel={starLabel(detail?.average_rating)}>
@@ -382,7 +389,14 @@ const styles = StyleSheet.create({
   flex: {flex: 1},
   scroll: {padding: 24, paddingBottom: 16},
   hero: {marginBottom: 20},
-  name: {fontWeight: '700', marginBottom: 8},
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+    marginBottom: 8,
+  },
+  name: {fontWeight: '700'},
   stars: {fontWeight: '700', marginBottom: 8, fontSize: 15},
   distanceRow: {
     flexDirection: 'row',

@@ -6,10 +6,12 @@ import React, {useCallback, useState} from 'react';
 import {StatusBar, StyleSheet, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {PaystackProvider} from 'react-native-paystack-webview';
 import {ThemeProvider, useTheme} from './src/theme/ThemeProvider';
 import {ErrorBoundary} from './src/components/ErrorBoundary';
 import {PhotoSplash} from './src/components/PhotoSplash';
 import {AuthProvider} from './src/contexts/AuthContext';
+import {PAYSTACK_PUBLIC_KEY} from './src/config/paystack';
 import {RootNavigator} from './src/navigation/RootNavigator';
 
 function AppStatusBar() {
@@ -32,15 +34,17 @@ function App() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
-            <ErrorBoundary>
-              <AppStatusBar />
-              <View style={styles.fill}>
-                <RootNavigator />
-                {!splashDone ? (
-                  <PhotoSplash onReady={onSplashReady} />
-                ) : null}
-              </View>
-            </ErrorBoundary>
+            <PaystackProvider publicKey={PAYSTACK_PUBLIC_KEY} currency="NGN">
+              <ErrorBoundary>
+                <AppStatusBar />
+                <View style={styles.fill}>
+                  <RootNavigator />
+                  {!splashDone ? (
+                    <PhotoSplash onReady={onSplashReady} />
+                  ) : null}
+                </View>
+              </ErrorBoundary>
+            </PaystackProvider>
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>

@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {
   OfflineReasonModal,
   type OfflineReasonChoice,
 } from '../../components/OfflineReasonModal';
+import {PremiumBadge} from '../../components/PremiumBadge';
 import {useAuth} from '../../contexts/AuthContext';
 import {
   getProviderAvailability,
@@ -31,13 +33,15 @@ import {
   startLocationPingInterval,
   type LocationPingController,
 } from '../../lib/providerGps';
+import type {ProviderHomeStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 import {OnboardingWizard} from './OnboardingWizard';
 
 export function ProviderHomeScreen() {
   const {colors, tokens} = useTheme();
   const {isAuthenticated, isLoading: authLoading} = useAuth();
-  const navigation = useNavigation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<ProviderHomeStackParamList>>();
   const [snapshot, setSnapshot] = useState<ProviderOnboardingSnapshot | null>(
     null,
   );
@@ -309,19 +313,27 @@ export function ProviderHomeScreen() {
 
   const accepting = Boolean(availability?.is_available);
   const isMobile = Boolean(snapshot?.profile?.is_mobile);
+  const isPremium = Boolean(snapshot?.profile?.is_premium);
 
   return (
     <SafeAreaView
       style={{flex: 1, backgroundColor: colors.surface}}
       testID="screen-ProviderHome">
       <ScrollView contentContainerStyle={styles.content}>
-        <Text
-          style={[
-            styles.title,
-            {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-          ]}>
-          Provider Home
-        </Text>
+        <View style={styles.titleRow}>
+          <Text
+            style={[
+              styles.title,
+              {
+                color: colors.textPrimary,
+                fontSize: tokens.typography.sizeXl,
+                marginBottom: 0,
+              },
+            ]}>
+            Provider Home
+          </Text>
+          {isPremium ? <PremiumBadge /> : null}
+        </View>
 
         <View
           style={[
@@ -444,6 +456,28 @@ export function ProviderHomeScreen() {
           </View>
         ) : null}
 
+        {!isPremium ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go Premium"
+            testID="go-premium-card"
+            onPress={() => navigation.navigate('Premium')}
+            style={[
+              styles.premiumCard,
+              {
+                borderColor: '#F5C518',
+                backgroundColor: '#FFF8DB',
+              },
+            ]}>
+            <Text style={{color: '#1A1400', fontWeight: '800', fontSize: 18}}>
+              Go Premium
+            </Text>
+            <Text style={{color: '#5C4E00', marginTop: 6}}>
+              Stand out with a Premium badge. NGN 2,500 / month.
+            </Text>
+          </Pressable>
+        ) : null}
+
         {error ? (
           <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
         ) : null}
@@ -463,12 +497,25 @@ export function ProviderHomeScreen() {
 const styles = StyleSheet.create({
   root: {flex: 1, padding: 24, justifyContent: 'center'},
   content: {padding: 24, paddingBottom: 40},
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 16,
+  },
   title: {fontWeight: '700', marginBottom: 16},
   statusCard: {
     borderWidth: 1,
     borderRadius: 20,
     padding: 24,
     marginBottom: 24,
+  },
+  premiumCard: {
+    marginTop: 24,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
   },
   toggleRow: {
     flexDirection: 'row',

@@ -22,6 +22,7 @@ import {
   requestLocationPermission,
 } from '../../lib/location';
 import {formatRadiusKmLabel} from '../../lib/providerGps';
+import {PremiumBadge} from '../../components/PremiumBadge';
 import {useTheme} from '../../theme/ThemeProvider';
 
 const RADIUS_OPTIONS_M = [5000, 10000, 15000, 25000];
@@ -171,6 +172,7 @@ export function ProviderProfileScreen() {
             {profile?.display_name || 'Your provider profile'}
           </Text>
           <View style={styles.badgeRow}>
+            {profile?.is_premium ? <PremiumBadge /> : null}
             {profile?.is_mobile ? (
               <View
                 style={[styles.badge, {backgroundColor: colors.brandDeepBlue}]}

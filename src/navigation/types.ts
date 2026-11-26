@@ -35,6 +35,11 @@ export type AuthStackParamList = {
   LoginOtp: {phone: string; returnTo?: AuthReturnTo};
 };
 
+export type ProviderHomeStackParamList = {
+  ProviderHomeMain: undefined;
+  Premium: undefined;
+};
+
 export type RootTabParamList = {
   Discover: undefined;
   RecentContacts: undefined;
