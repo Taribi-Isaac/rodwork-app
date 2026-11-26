@@ -15,6 +15,7 @@ import {LoginOtpScreen} from '../screens/auth/LoginOtpScreen';
 import {PendingReviewHost} from '../components/PendingReviewHost';
 import {ProviderHomeScreen} from '../screens/provider/ProviderHomeScreen';
 import {PremiumScreen} from '../screens/provider/PremiumScreen';
+import {PromotionScreen} from '../screens/provider/PromotionScreen';
 import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
 import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
 import {ProviderReviewsScreen} from '../screens/provider/ProviderReviewsScreen';
@@ -146,6 +147,11 @@ function ProviderHomeStackNavigator() {
         name="Premium"
         component={PremiumScreen}
         options={{title: 'Go Premium'}}
+      />
+      <ProviderHomeStack.Screen
+        name="Promotion"
+        component={PromotionScreen}
+        options={{title: 'Boost Profile'}}
       />
     </ProviderHomeStack.Navigator>
   );

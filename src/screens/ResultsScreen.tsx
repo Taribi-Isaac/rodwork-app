@@ -25,6 +25,7 @@ import {
   type SearchLocation,
 } from '../lib/location';
 import {PremiumBadge} from '../components/PremiumBadge';
+import {SponsoredBadge} from '../components/SponsoredBadge';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'Results'>;
@@ -178,6 +179,7 @@ export function ResultsScreen({navigation, route}: Props) {
             }}>
             {item.display_name ?? 'Provider'}
           </Text>
+          {item.is_sponsored ? <SponsoredBadge /> : null}
           {item.is_premium ? <PremiumBadge /> : null}
         </View>
         <View style={styles.distanceRow}>

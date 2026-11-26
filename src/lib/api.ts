@@ -32,6 +32,7 @@ export type DiscoveryProvider = {
   availability_label: string;
   coverage_label?: string;
   is_premium?: boolean;
+  is_sponsored?: boolean;
 };
 
 export type DiscoveryResponse = {
@@ -796,14 +797,37 @@ export type PremiumInitializeResponse = {
   public_key: string;
   amount: number;
   currency: string;
+  purpose?: string;
 };
 
 export type PremiumVerifyResponse = {
   success: boolean;
   status: string;
   reference: string;
+  purpose?: string;
   is_premium?: boolean;
   premium_expires_at?: string | null;
+  promotion?: {
+    id: number;
+    starts_at: string | null;
+    ends_at: string | null;
+    status: string;
+    service_category_id: number | null;
+  } | null;
+};
+
+export type ProviderPromotion = {
+  id: number;
+  status: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  is_active: boolean;
+  service_category: {id: number; name: string; slug: string} | null;
+};
+
+export type ProviderPromotionsResponse = {
+  data: ProviderPromotion[];
+  active: ProviderPromotion[];
 };
 
 export type LocationShareCreateResponse = {
@@ -865,7 +889,7 @@ export async function fetchProviderActiveShares(): Promise<
 }
 
 export async function initializePremiumPayment(
-  purpose: 'premium' = 'premium',
+  purpose: 'premium' | 'promotion' = 'premium',
 ): Promise<ApiResult<PremiumInitializeResponse>> {
   return apiRequest<PremiumInitializeResponse>('/api/payments/initialize', {
     method: 'POST',
@@ -880,6 +904,12 @@ export async function verifyPremiumPayment(
     method: 'POST',
     body: JSON.stringify({reference}),
   });
+}
+
+export async function fetchProviderPromotions(): Promise<
+  ApiResult<ProviderPromotionsResponse>
+> {
+  return apiRequest<ProviderPromotionsResponse>('/api/provider/promotions');
 }
 
 export type ProviderOnboardingSnapshot = {

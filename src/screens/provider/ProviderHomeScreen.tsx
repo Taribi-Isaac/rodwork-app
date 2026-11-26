@@ -22,6 +22,7 @@ import {PremiumBadge} from '../../components/PremiumBadge';
 import {useAuth} from '../../contexts/AuthContext';
 import {
   fetchProviderActiveShares,
+  fetchProviderPromotions,
   getProviderAvailability,
   getProviderOnboardingState,
   startProviderOnboarding,
@@ -30,6 +31,7 @@ import {
   type ProviderActiveShare,
   type ProviderAvailabilityResponse,
   type ProviderOnboardingSnapshot,
+  type ProviderPromotion,
 } from '../../lib/api';
 import {requestLocationPermission} from '../../lib/location';
 import {
@@ -60,6 +62,9 @@ export function ProviderHomeScreen() {
   const [locationActive, setLocationActive] = useState(false);
   const [locationMessage, setLocationMessage] = useState('Location off');
   const [activeShares, setActiveShares] = useState<ProviderActiveShare[]>([]);
+  const [activePromotions, setActivePromotions] = useState<ProviderPromotion[]>(
+    [],
+  );
   const [openingShareToken, setOpeningShareToken] = useState<string | null>(
     null,
   );
@@ -136,9 +141,16 @@ export function ProviderHomeScreen() {
         } else {
           setActiveShares([]);
         }
+        const promotions = await fetchProviderPromotions();
+        if (promotions.ok) {
+          setActivePromotions(promotions.data.active ?? []);
+        } else {
+          setActivePromotions([]);
+        }
       } else {
         setAvailability(null);
         setActiveShares([]);
+        setActivePromotions([]);
         shareDesiredRef.current = false;
         setShareLocation(false);
         stopPings();
@@ -356,6 +368,20 @@ export function ProviderHomeScreen() {
   const accepting = Boolean(availability?.is_available);
   const isMobile = Boolean(snapshot?.profile?.is_mobile);
   const isPremium = Boolean(snapshot?.profile?.is_premium);
+  const hasActiveBoost = activePromotions.length > 0;
+  const boostExpiresLabel = hasActiveBoost
+    ? (() => {
+        const ends = activePromotions[0]?.ends_at;
+        if (!ends) {
+          return null;
+        }
+        try {
+          return new Date(ends).toLocaleDateString();
+        } catch {
+          return ends;
+        }
+      })()
+    : null;
 
   return (
     <SafeAreaView
@@ -374,7 +400,18 @@ export function ProviderHomeScreen() {
             ]}>
             Provider Home
           </Text>
-          {isPremium ? <PremiumBadge /> : null}
+          <View style={styles.badgeRow}>
+            {isPremium ? <PremiumBadge /> : null}
+            {hasActiveBoost ? (
+              <View
+                style={styles.boostBadge}
+                testID="active-promotion-badge"
+                accessibilityRole="text"
+                accessibilityLabel="Active profile boost">
+                <Text style={styles.boostBadgeText}>Boosted</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         {activeShares.length > 0 ? (
@@ -573,6 +610,29 @@ export function ProviderHomeScreen() {
           </Pressable>
         ) : null}
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Boost Your Profile"
+          testID="boost-profile-card"
+          onPress={() => navigation.navigate('Promotion')}
+          style={[
+            styles.premiumCard,
+            {
+              borderColor: '#F97316',
+              backgroundColor: '#FFF7ED',
+              marginTop: !isPremium ? 12 : 24,
+            },
+          ]}>
+          <Text style={{color: '#7C2D12', fontWeight: '800', fontSize: 18}}>
+            Boost Your Profile
+          </Text>
+          <Text style={{color: '#9A3412', marginTop: 6}}>
+            {hasActiveBoost && boostExpiresLabel
+              ? `Active boost until ${boostExpiresLabel}. Tap to manage.`
+              : 'Appear as Sponsored at the top of search. NGN 1,000 / 7 days.'}
+          </Text>
+        </Pressable>
+
         {error ? (
           <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
         ) : null}
@@ -598,6 +658,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     marginBottom: 16,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  boostBadge: {
+    backgroundColor: '#F97316',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  boostBadgeText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 12,
   },
   title: {fontWeight: '700', marginBottom: 16},
   statusCard: {

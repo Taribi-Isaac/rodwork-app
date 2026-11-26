@@ -38,6 +38,7 @@ export type AuthStackParamList = {
 export type ProviderHomeStackParamList = {
   ProviderHomeMain: undefined;
   Premium: undefined;
+  Promotion: undefined;
 };
 
 export type RootTabParamList = {
