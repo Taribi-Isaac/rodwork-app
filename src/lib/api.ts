@@ -867,6 +867,9 @@ export type PremiumInitializeResponse = {
   currency: string;
   purpose?: string;
   plan_id?: number;
+  discount_applied?: boolean;
+  discount_amount?: number;
+  list_amount?: number;
 };
 
 export type PremiumVerifyResponse = {
@@ -898,6 +901,8 @@ export type ProviderPromotion = {
 export type ProviderPromotionsResponse = {
   data: ProviderPromotion[];
   active: ProviderPromotion[];
+  is_premium?: boolean;
+  premium_discount_percent?: number;
 };
 
 export type LocationShareCreateResponse = {

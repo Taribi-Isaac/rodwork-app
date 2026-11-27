@@ -54,10 +54,27 @@ export function PromotionScreen() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [active, setActive] = useState<ProviderPromotion[]>([]);
+  const [isPremium, setIsPremium] = useState(false);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const priceLabel = promotionPlan ? formatPlanPriceNgn(promotionPlan) : null;
+  const listPriceLabel = promotionPlan
+    ? formatPlanPriceNgn(promotionPlan)
+    : null;
+  const discountedNgn =
+    promotionPlan && isPremium
+      ? Math.round(
+          (typeof promotionPlan.price_ngn === 'number'
+            ? promotionPlan.price_ngn
+            : promotionPlan.price / 100) * 0.8,
+        )
+      : null;
+  const priceLabel =
+    discountedNgn != null
+      ? `NGN ${discountedNgn.toLocaleString('en-NG', {
+          maximumFractionDigits: 0,
+        })}`
+      : listPriceLabel;
   const durationLabel = promotionPlan
     ? formatPlanDuration(promotionPlan)
     : null;
@@ -74,9 +91,11 @@ export function PromotionScreen() {
       if (!result.ok) {
         setError(result.error.message);
         setActive([]);
+        setIsPremium(false);
         return;
       }
       setActive(result.data.active ?? []);
+      setIsPremium(Boolean(result.data.is_premium));
     } finally {
       setLoading(false);
     }
@@ -217,15 +236,38 @@ export function PromotionScreen() {
             style={{marginTop: 16}}
           />
         ) : priceLabel && durationLabel ? (
-          <Text
-            style={{
-              color: colors.textPrimary,
-              fontWeight: '700',
-              marginTop: 16,
-            }}
-            testID="promotion-price">
-            {priceLabel} · {durationLabel}
-          </Text>
+          <View style={{marginTop: 16}}>
+            {isPremium ? (
+              <Text
+                style={{
+                  color: colors.brandDeepBlue,
+                  fontWeight: '800',
+                  marginBottom: 6,
+                }}
+                testID="promotion-premium-discount">
+                Premium Member: 20% off!
+              </Text>
+            ) : null}
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '700',
+              }}
+              testID="promotion-price">
+              {priceLabel} · {durationLabel}
+            </Text>
+            {isPremium && listPriceLabel ? (
+              <Text
+                style={{
+                  color: colors.textSecondary,
+                  marginTop: 4,
+                  textDecorationLine: 'line-through',
+                }}
+                testID="promotion-list-price">
+                Was {listPriceLabel}
+              </Text>
+            ) : null}
+          </View>
         ) : (
           <Text style={{color: colors.danger, marginTop: 16}}>
             {plansError || 'Boost plan unavailable.'}
