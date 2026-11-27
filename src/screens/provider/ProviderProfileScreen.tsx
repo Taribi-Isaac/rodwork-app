@@ -8,12 +8,15 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {launchImageLibrary} from 'react-native-image-picker';
 import {useTaxonomy} from '../../hooks/useTaxonomy';
 import {
+  deleteProviderPhoto,
   getProviderOnboardingState,
   listProviderCoverage,
   setCoverage,
   startProviderOnboarding,
+  uploadProviderPhoto,
   type ProviderCoverageArea,
   type ProviderOnboardingProfile,
 } from '../../lib/api';
@@ -23,6 +26,7 @@ import {
 } from '../../lib/location';
 import {formatRadiusKmLabel} from '../../lib/providerGps';
 import {PremiumBadge} from '../../components/PremiumBadge';
+import {ProviderAvatar} from '../../components/ProviderAvatar';
 import {useTheme} from '../../theme/ThemeProvider';
 
 const RADIUS_OPTIONS_M = [5000, 10000, 15000, 25000];
@@ -39,6 +43,7 @@ export function ProviderProfileScreen() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [updatingRadius, setUpdatingRadius] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +96,58 @@ export function ProviderProfileScreen() {
     ),
   );
 
+  const uploadPhoto = async () => {
+    setError(null);
+    setToast(null);
+    const picked = await launchImageLibrary({
+      mediaType: 'photo',
+      selectionLimit: 1,
+      quality: 0.85,
+    });
+    if (picked.didCancel) {
+      return;
+    }
+    const asset = picked.assets?.[0];
+    if (!asset?.uri) {
+      setError(picked.errorMessage || 'Could not read the selected photo.');
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const result = await uploadProviderPhoto({
+        type: 'profile',
+        uri: asset.uri,
+        fileName: asset.fileName,
+        typeMime: asset.type,
+      });
+      if (!result.ok) {
+        setError(result.error.message);
+        return;
+      }
+      setToast('Profile photo updated.');
+      await load();
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    setError(null);
+    setToast(null);
+    try {
+      const result = await deleteProviderPhoto('profile');
+      if (!result.ok) {
+        setError(result.error.message);
+        return;
+      }
+      setToast('Profile photo removed.');
+      await load();
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const applyRadius = async (radiusMeters: number) => {
     setSaving(true);
     setError(null);
@@ -141,6 +198,55 @@ export function ProviderProfileScreen() {
           ]}>
           Profile
         </Text>
+
+        <View style={styles.avatarRow} testID="profile-avatar-section">
+          <ProviderAvatar
+            name={profile?.display_name}
+            photoUrl={profile?.profile_photo_url}
+            size={72}
+            testID="profile-avatar"
+          />
+          <View style={{flex: 1, gap: 8}}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Upload Photo"
+              testID="upload-photo-button"
+              disabled={photoBusy}
+              onPress={() => {
+                uploadPhoto().catch(() => {});
+              }}
+              style={[
+                styles.photoBtn,
+                {
+                  backgroundColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
+                  opacity: photoBusy ? 0.7 : 1,
+                },
+              ]}>
+              {photoBusy ? (
+                <ActivityIndicator color={colors.textOnBrand} />
+              ) : (
+                <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                  Upload Photo
+                </Text>
+              )}
+            </Pressable>
+            {profile?.profile_photo_url ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove Photo"
+                testID="remove-photo-button"
+                disabled={photoBusy}
+                onPress={() => {
+                  removePhoto().catch(() => {});
+                }}>
+                <Text style={{color: colors.danger, fontWeight: '700'}}>
+                  Remove Photo
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
 
         {error ? (
           <View style={{marginBottom: 16}}>
@@ -361,6 +467,18 @@ const styles = StyleSheet.create({
   center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   content: {padding: 24, paddingBottom: 80},
   title: {fontWeight: '700', marginBottom: 16},
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 20,
+  },
+  photoBtn: {
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
   card: {
     borderWidth: 1,
     borderRadius: 16,

@@ -25,6 +25,7 @@ import {
   type SearchLocation,
 } from '../lib/location';
 import {PremiumBadge} from '../components/PremiumBadge';
+import {ProviderAvatar} from '../components/ProviderAvatar';
 import {SponsoredBadge} from '../components/SponsoredBadge';
 import type {DiscoverStackParamList} from '../navigation/types';
 
@@ -167,6 +168,12 @@ export function ResultsScreen({navigation, route}: Props) {
           ...tokens.shadow.soft,
         },
       ]}>
+      <ProviderAvatar
+        name={item.display_name}
+        photoUrl={item.profile_photo_url}
+        size={48}
+        testID={`result-avatar-${item.provider_id}`}
+      />
       <View style={styles.rowBody}>
         <View style={styles.nameRow}>
           <Text
@@ -410,6 +417,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
   rowBody: {flex: 1, paddingVertical: 12, gap: 2, paddingRight: 8},
   nameRow: {

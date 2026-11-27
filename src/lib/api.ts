@@ -33,6 +33,7 @@ export type DiscoveryProvider = {
   coverage_label?: string;
   is_premium?: boolean;
   is_sponsored?: boolean;
+  profile_photo_url?: string | null;
 };
 
 export type DiscoveryResponse = {
@@ -115,11 +116,15 @@ export async function apiRequest<T = unknown>(
     };
   }
 
+  const isFormData =
+    typeof FormData !== 'undefined' && init.body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'Content-Type': 'application/json',
     ...(init.headers as Record<string, string> | undefined),
   };
+  if (!isFormData && headers['Content-Type'] == null) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (bearerToken) {
     headers.Authorization = `Bearer ${bearerToken}`;
@@ -259,6 +264,8 @@ export type PublicProviderDetail = {
   is_discoverable: boolean;
   is_premium?: boolean;
   premium_expires_at?: string | null;
+  profile_photo_url?: string | null;
+  business_photo_url?: string | null;
   availability_label: string;
   coverage_summary: {
     label: string;
@@ -788,6 +795,8 @@ export type ProviderOnboardingProfile = {
   is_discoverable: boolean;
   is_premium?: boolean;
   premium_expires_at?: string | null;
+  profile_photo_url?: string | null;
+  business_photo_url?: string | null;
 };
 
 export type Plan = {
@@ -911,6 +920,46 @@ export async function fetchProviderActiveShares(): Promise<
 
 export async function fetchPlans(): Promise<ApiResult<PlansResponse>> {
   return apiRequest<PlansResponse>('/api/plans');
+}
+
+export async function uploadProviderPhoto(input: {
+  type: 'profile' | 'business';
+  uri: string;
+  fileName?: string | null;
+  typeMime?: string | null;
+}): Promise<ApiResult<{photo_url: string; type: string}>> {
+  const form = new FormData();
+  form.append('type', input.type);
+  const name =
+    input.fileName && input.fileName.trim() !== ''
+      ? input.fileName
+      : `photo_${Date.now()}.jpg`;
+  const mime =
+    input.typeMime && input.typeMime.trim() !== ''
+      ? input.typeMime
+      : 'image/jpeg';
+  form.append('photo', {
+    uri: input.uri,
+    name,
+    type: mime,
+  } as unknown as Blob);
+
+  return apiRequest<{photo_url: string; type: string}>(
+    '/api/provider/upload-photo',
+    {
+      method: 'POST',
+      body: form,
+    },
+  );
+}
+
+export async function deleteProviderPhoto(
+  type: 'profile' | 'business',
+): Promise<ApiResult<{success: boolean; type: string}>> {
+  return apiRequest<{success: boolean; type: string}>(
+    `/api/provider/upload-photo/${type}`,
+    {method: 'DELETE', body: JSON.stringify({})},
+  );
 }
 
 export async function initializePremiumPayment(

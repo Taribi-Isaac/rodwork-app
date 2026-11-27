@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rodwork uses your location to find providers near you.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rodwork needs photo library access so providers can upload a profile picture.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Rodwork needs camera access so providers can take a profile picture.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Rodwork uses your microphone to help you search for services using your voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

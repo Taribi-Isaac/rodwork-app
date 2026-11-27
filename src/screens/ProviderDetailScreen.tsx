@@ -21,6 +21,7 @@ import {
 } from '../lib/api';
 import {recordRecentContact} from '../lib/recentContacts';
 import {PremiumBadge} from '../components/PremiumBadge';
+import {ProviderAvatar} from '../components/ProviderAvatar';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
@@ -118,6 +119,14 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           keyboardDismissMode="on-drag">
           <View style={styles.hero}>
             <View style={styles.nameRow}>
+              <ProviderAvatar
+                name={displayName}
+                photoUrl={
+                  detail?.profile_photo_url ?? provider.profile_photo_url
+                }
+                size={56}
+                testID="detail-avatar"
+              />
               <Text
                 style={[
                   styles.name,
