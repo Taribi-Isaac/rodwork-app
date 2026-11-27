@@ -81,6 +81,38 @@ jest.mock('react-native-keychain', () => {
   };
 });
 
+jest.mock('react-native-image-picker', () => ({
+  __esModule: true,
+  launchImageLibrary: jest.fn(async () => ({
+    didCancel: true,
+    assets: [],
+  })),
+  launchCamera: jest.fn(async () => ({
+    didCancel: true,
+    assets: [],
+  })),
+}));
+
+jest.mock('react-native-webview', () => {
+  const React = require('react');
+  const {View} = require('react-native');
+  return {
+    __esModule: true,
+    WebView: View,
+    default: View,
+  };
+});
+
+jest.mock('react-native-paystack-webview', () => {
+  const React = require('react');
+  const {View} = require('react-native');
+  return {
+    __esModule: true,
+    PaystackProvider: ({children}) => React.createElement(View, null, children),
+    Paystack: View,
+  };
+});
+
 jest.mock('@dev-amirzubair/react-native-voice', () => {
   const handlers = {};
   return {

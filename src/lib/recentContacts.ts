@@ -1,4 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  fetchRecentContacts,
+  getBearerToken,
+  type RecentContactApiRow,
+} from './api';
 
 export const RECENT_CONTACTS_KEY = 'rodwork.recentContacts';
 export const RECENT_CONTACTS_LIMIT = 20;
@@ -11,6 +16,7 @@ export type RecentContact = {
   reviewed?: boolean;
   locationShareToken?: string;
   locationShareExpiresAt?: string;
+  photoUrl?: string | null;
 };
 
 function isRecentContact(value: unknown): value is RecentContact {
@@ -25,6 +31,17 @@ function isRecentContact(value: unknown): value is RecentContact {
   );
 }
 
+function mapApiRow(row: RecentContactApiRow): RecentContact {
+  return {
+    providerId: row.provider_id,
+    name: row.display_name ?? 'Provider',
+    lastViewedAt: row.created_at ?? new Date().toISOString(),
+    contactReferenceId: row.id,
+    reviewed: row.has_review,
+    photoUrl: row.photo_url,
+  };
+}
+
 export function isLocationShareActive(contact: RecentContact, now = Date.now()): boolean {
   if (!contact.locationShareToken || !contact.locationShareExpiresAt) {
     return false;
@@ -33,7 +50,7 @@ export function isLocationShareActive(contact: RecentContact, now = Date.now()):
   return Number.isFinite(expires) && expires > now;
 }
 
-export async function loadRecentContacts(): Promise<RecentContact[]> {
+export async function loadRecentContactsLocal(): Promise<RecentContact[]> {
   try {
     const raw = await AsyncStorage.getItem(RECENT_CONTACTS_KEY);
     if (!raw) {
@@ -56,6 +73,47 @@ export async function loadRecentContacts(): Promise<RecentContact[]> {
   }
 }
 
+async function persistRecentContacts(rows: RecentContact[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      RECENT_CONTACTS_KEY,
+      JSON.stringify(rows.slice(0, RECENT_CONTACTS_LIMIT)),
+    );
+  } catch {
+    // Storage failures must not block the UI.
+  }
+}
+
+/**
+ * Prefer server-backed contact references when authenticated.
+ * Falls back to the local AsyncStorage cache when offline / request fails.
+ */
+export async function loadRecentContacts(): Promise<RecentContact[]> {
+  const local = await loadRecentContactsLocal();
+  if (!getBearerToken()) {
+    return local;
+  }
+
+  const result = await fetchRecentContacts(1, RECENT_CONTACTS_LIMIT);
+  if (!result.ok) {
+    return local;
+  }
+
+  const localByProvider = new Map(local.map(row => [row.providerId, row]));
+  const serverRows = result.data.data.map(row => {
+    const mapped = mapApiRow(row);
+    const previous = localByProvider.get(mapped.providerId);
+    return {
+      ...mapped,
+      locationShareToken: previous?.locationShareToken,
+      locationShareExpiresAt: previous?.locationShareExpiresAt,
+    };
+  });
+
+  await persistRecentContacts(serverRows);
+  return serverRows;
+}
+
 export async function recordRecentContact(input: {
   providerId: number;
   name: string;
@@ -65,7 +123,7 @@ export async function recordRecentContact(input: {
   locationShareExpiresAt?: string;
 }): Promise<RecentContact[]> {
   const now = new Date().toISOString();
-  const existing = await loadRecentContacts();
+  const existing = await loadRecentContactsLocal();
   const previous = existing.find(row => row.providerId === input.providerId);
   const next: RecentContact[] = [
     {
@@ -80,15 +138,12 @@ export async function recordRecentContact(input: {
         input.locationShareToken ?? previous?.locationShareToken,
       locationShareExpiresAt:
         input.locationShareExpiresAt ?? previous?.locationShareExpiresAt,
+      photoUrl: previous?.photoUrl,
     },
     ...existing.filter(row => row.providerId !== input.providerId),
   ].slice(0, RECENT_CONTACTS_LIMIT);
 
-  try {
-    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
-  } catch {
-    // Storage failures must not block ProviderDetail.
-  }
+  await persistRecentContacts(next);
   return next;
 }
 
@@ -97,7 +152,7 @@ export async function attachLocationShareToRecentContact(input: {
   token: string;
   expiresAt: string | null;
 }): Promise<void> {
-  const existing = await loadRecentContacts();
+  const existing = await loadRecentContactsLocal();
   const next = existing.map(row =>
     row.providerId === input.providerId
       ? {
@@ -107,17 +162,13 @@ export async function attachLocationShareToRecentContact(input: {
         }
       : row,
   );
-  try {
-    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  await persistRecentContacts(next);
 }
 
 export async function clearLocationShareFromRecentContact(
   providerId: number,
 ): Promise<void> {
-  const existing = await loadRecentContacts();
+  const existing = await loadRecentContactsLocal();
   const next = existing.map(row =>
     row.providerId === providerId
       ? {
@@ -127,25 +178,17 @@ export async function clearLocationShareFromRecentContact(
         }
       : row,
   );
-  try {
-    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  await persistRecentContacts(next);
 }
 
 export async function markRecentContactReviewed(
   providerId: number,
 ): Promise<void> {
-  const existing = await loadRecentContacts();
+  const existing = await loadRecentContactsLocal();
   const next = existing.map(row =>
     row.providerId === providerId ? {...row, reviewed: true} : row,
   );
-  try {
-    await AsyncStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  await persistRecentContacts(next);
 }
 
 export async function clearRecentContacts(): Promise<void> {

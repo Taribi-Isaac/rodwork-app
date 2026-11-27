@@ -583,6 +583,46 @@ function authHeaders(): Record<string, string> {
   return headers;
 }
 
+export type RecentContactApiRow = {
+  id: number;
+  provider_id: number;
+  display_name: string | null;
+  photo_url: string | null;
+  created_at: string | null;
+  provider_facing_visible_until: string | null;
+  has_review: boolean;
+};
+
+export type RecentContactsResponse = {
+  data: RecentContactApiRow[];
+  meta: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+  };
+};
+
+export async function fetchRecentContacts(
+  page = 1,
+  perPage = 20,
+): Promise<ApiResult<RecentContactsResponse>> {
+  const qs = new URLSearchParams({
+    page: String(page),
+    per_page: String(perPage),
+  });
+  return apiRequest<RecentContactsResponse>(`/api/contacts/recent?${qs}`);
+}
+
+export async function closeAccount(
+  reason?: string,
+): Promise<ApiResult<{success: boolean}>> {
+  return apiRequest<{success: boolean}>('/api/account/close', {
+    method: 'POST',
+    body: JSON.stringify(reason ? {reason} : {}),
+  });
+}
+
 export async function initiateContact(
   providerId: number,
 ): Promise<{contact_reference_id: number}> {
