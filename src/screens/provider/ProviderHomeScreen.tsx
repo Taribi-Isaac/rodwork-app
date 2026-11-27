@@ -605,7 +605,7 @@ export function ProviderHomeScreen() {
               Go Premium
             </Text>
             <Text style={{color: '#5C4E00', marginTop: 6}}>
-              Stand out with a Premium badge. NGN 2,500 / month.
+              Stand out with a Premium badge. See current pricing inside.
             </Text>
           </Pressable>
         ) : null}
@@ -629,7 +629,7 @@ export function ProviderHomeScreen() {
           <Text style={{color: '#9A3412', marginTop: 6}}>
             {hasActiveBoost && boostExpiresLabel
               ? `Active boost until ${boostExpiresLabel}. Tap to manage.`
-              : 'Appear as Sponsored at the top of search. NGN 1,000 / 7 days.'}
+              : 'Appear as Sponsored at the top of search. See current pricing inside.'}
           </Text>
         </Pressable>
 

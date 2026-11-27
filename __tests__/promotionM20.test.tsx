@@ -9,6 +9,7 @@ import {ThemeProvider} from '../src/theme/ThemeProvider';
 import {SponsoredBadge} from '../src/components/SponsoredBadge';
 import {PromotionScreen} from '../src/screens/provider/PromotionScreen';
 import {
+  fetchPlans,
   fetchProviderPromotions,
   initializePremiumPayment,
   verifyPremiumPayment,
@@ -18,6 +19,7 @@ jest.mock('../src/lib/api', () => {
   const actual = jest.requireActual('../src/lib/api');
   return {
     ...actual,
+    fetchPlans: jest.fn(),
     fetchProviderPromotions: jest.fn(),
     initializePremiumPayment: jest.fn(),
     verifyPremiumPayment: jest.fn(),
@@ -54,6 +56,37 @@ async function flush() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (fetchPlans as jest.Mock).mockResolvedValue({
+    ok: true,
+    status: 200,
+    data: {
+      data: [
+        {
+          id: 2,
+          name: '7-Day Boost',
+          type: 'promotion',
+          price: 100000,
+          price_ngn: 1000,
+          duration_days: 7,
+          is_active: true,
+        },
+      ],
+      by_type: {
+        premium: [],
+        promotion: [
+          {
+            id: 2,
+            name: '7-Day Boost',
+            type: 'promotion',
+            price: 100000,
+            price_ngn: 1000,
+            duration_days: 7,
+            is_active: true,
+          },
+        ],
+      },
+    },
+  });
   (fetchProviderPromotions as jest.Mock).mockResolvedValue({
     ok: true,
     status: 200,
@@ -82,6 +115,7 @@ beforeEach(() => {
       amount: 1000,
       currency: 'NGN',
       purpose: 'promotion',
+      plan_id: 2,
     },
   });
   (verifyPremiumPayment as jest.Mock).mockResolvedValue({
@@ -110,7 +144,7 @@ test('SponsoredBadge renders orange Sponsored label', async () => {
   );
 });
 
-test('PromotionScreen shows boost CTA and active expiry', async () => {
+test('PromotionScreen shows boost CTA and initializes with plan_id', async () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(wrap(<PromotionScreen />));
@@ -128,6 +162,6 @@ test('PromotionScreen shows boost CTA and active expiry', async () => {
   });
   await flush();
 
-  expect(initializePremiumPayment).toHaveBeenCalledWith('promotion');
+  expect(initializePremiumPayment).toHaveBeenCalledWith(2);
   expect(tree!.root.findByProps({testID: 'paystack-webview'})).toBeTruthy();
 });

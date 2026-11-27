@@ -17,6 +17,11 @@ import {
   verifyPremiumPayment,
   type ProviderPromotion,
 } from '../../lib/api';
+import {
+  formatPlanDuration,
+  formatPlanPriceNgn,
+  usePlans,
+} from '../../hooks/usePlans';
 import {useTheme} from '../../theme/ThemeProvider';
 
 type CheckoutSession = {
@@ -39,6 +44,11 @@ function formatExpiry(iso: string | null): string {
 export function PromotionScreen() {
   const {colors, tokens} = useTheme();
   const navigation = useNavigation();
+  const {
+    promotionPlan,
+    loading: plansLoading,
+    error: plansError,
+  } = usePlans();
   const [loading, setLoading] = useState(true);
   const [boosting, setBoosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +56,15 @@ export function PromotionScreen() {
   const [active, setActive] = useState<ProviderPromotion[]>([]);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
+
+  const priceLabel = promotionPlan ? formatPlanPriceNgn(promotionPlan) : null;
+  const durationLabel = promotionPlan
+    ? formatPlanDuration(promotionPlan)
+    : null;
+  const ctaLabel =
+    priceLabel && durationLabel
+      ? `Boost for ${durationLabel} - ${priceLabel}`
+      : 'Boost unavailable';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,7 +100,11 @@ export function PromotionScreen() {
           );
           return;
         }
-        setToast('Your profile is boosted for 7 days.');
+        setToast(
+          durationLabel
+            ? `Your profile is boosted for ${durationLabel}.`
+            : 'Your profile is boosted.',
+        );
         setSession(null);
         await load();
         setTimeout(() => {
@@ -91,15 +114,19 @@ export function PromotionScreen() {
         setVerifying(false);
       }
     },
-    [load, navigation],
+    [durationLabel, load, navigation],
   );
 
   const startBoost = async () => {
+    if (!promotionPlan) {
+      setError('No active Boost plan is available right now.');
+      return;
+    }
     setBoosting(true);
     setError(null);
     setToast(null);
     try {
-      const init = await initializePremiumPayment('promotion');
+      const init = await initializePremiumPayment(promotionPlan.id);
       if (!init.ok) {
         setError(init.error.message);
         return;
@@ -142,7 +169,8 @@ export function PromotionScreen() {
           Boost Your Profile
         </Text>
         <Text style={{color: colors.textSecondary, marginBottom: 16}}>
-          Appear at the top of matching search results as Sponsored for 7 days.
+          Appear at the top of matching search results as Sponsored
+          {durationLabel ? ` for ${durationLabel}` : ''}.
         </Text>
 
         {loading ? (
@@ -183,6 +211,27 @@ export function PromotionScreen() {
           </View>
         )}
 
+        {plansLoading ? (
+          <ActivityIndicator
+            color={colors.brandDeepBlue}
+            style={{marginTop: 16}}
+          />
+        ) : priceLabel && durationLabel ? (
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontWeight: '700',
+              marginTop: 16,
+            }}
+            testID="promotion-price">
+            {priceLabel} · {durationLabel}
+          </Text>
+        ) : (
+          <Text style={{color: colors.danger, marginTop: 16}}>
+            {plansError || 'Boost plan unavailable.'}
+          </Text>
+        )}
+
         {error ? (
           <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
         ) : null}
@@ -196,9 +245,15 @@ export function PromotionScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Boost for 7 Days - NGN 1,000"
+          accessibilityLabel={ctaLabel}
           testID="boost-pay-button"
-          disabled={boosting || verifying || loading}
+          disabled={
+            boosting ||
+            verifying ||
+            loading ||
+            plansLoading ||
+            !promotionPlan
+          }
           onPress={() => {
             startBoost().catch(() => {});
           }}
@@ -207,15 +262,20 @@ export function PromotionScreen() {
             {
               backgroundColor: '#EA580C',
               minHeight: tokens.touch.minTouch,
-              opacity: boosting || verifying || loading ? 0.7 : 1,
+              opacity:
+                boosting ||
+                verifying ||
+                loading ||
+                plansLoading ||
+                !promotionPlan
+                  ? 0.7
+                  : 1,
             },
           ]}>
           {boosting || verifying ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={{color: '#FFFFFF', fontWeight: '800'}}>
-              Boost for 7 Days - NGN 1,000
-            </Text>
+            <Text style={{color: '#FFFFFF', fontWeight: '800'}}>{ctaLabel}</Text>
           )}
         </Pressable>
       </ScrollView>

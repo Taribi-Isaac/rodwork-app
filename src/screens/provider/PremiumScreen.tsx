@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -14,6 +14,11 @@ import {
   initializePremiumPayment,
   verifyPremiumPayment,
 } from '../../lib/api';
+import {
+  formatPlanDuration,
+  formatPlanPriceNgn,
+  usePlans,
+} from '../../hooks/usePlans';
 import {useTheme} from '../../theme/ThemeProvider';
 
 type CheckoutSession = {
@@ -25,20 +30,17 @@ type CheckoutSession = {
 export function PremiumScreen() {
   const {colors, tokens} = useTheme();
   const navigation = useNavigation();
+  const {premiumPlan, loading: plansLoading, error: plansError} = usePlans();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const benefits = useMemo(
-    () => [
-      'Show a Premium badge on your profile and in search results',
-      'Stand out visually so customers notice you faster',
-      'Signal that you are an active, committed local provider',
-    ],
-    [],
-  );
+  const priceLabel = premiumPlan ? formatPlanPriceNgn(premiumPlan) : null;
+  const durationLabel = premiumPlan
+    ? formatPlanDuration(premiumPlan)
+    : null;
 
   const finishSuccess = useCallback(
     async (reference: string) => {
@@ -67,11 +69,15 @@ export function PremiumScreen() {
   );
 
   const startUpgrade = async () => {
+    if (!premiumPlan) {
+      setError('No active Premium plan is available right now.');
+      return;
+    }
     setLoading(true);
     setError(null);
     setToast(null);
     try {
-      const init = await initializePremiumPayment('premium');
+      const init = await initializePremiumPayment(premiumPlan.id);
       if (!init.ok) {
         setError(init.error.message);
         return;
@@ -121,23 +127,36 @@ export function PremiumScreen() {
           styles.card,
           {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
         ]}>
-        {benefits.map(item => (
-          <Text
-            key={item}
-            style={{color: colors.textPrimary, marginBottom: 10, lineHeight: 22}}>
-            • {item}
-          </Text>
-        ))}
         <Text
-          style={{
-            color: colors.brandDeepBlue,
-            fontWeight: '800',
-            fontSize: 22,
-            marginTop: 8,
-          }}
-          testID="premium-price">
-          NGN 2,500 / month
+          style={{color: colors.textPrimary, marginBottom: 10, lineHeight: 22}}>
+          • Show a Premium badge on your profile and in search results
         </Text>
+        <Text
+          style={{color: colors.textPrimary, marginBottom: 10, lineHeight: 22}}>
+          • Stand out visually so customers notice you faster
+        </Text>
+        <Text
+          style={{color: colors.textPrimary, marginBottom: 10, lineHeight: 22}}>
+          • Signal that you are an active, committed local provider
+        </Text>
+        {plansLoading ? (
+          <ActivityIndicator color={colors.brandDeepBlue} />
+        ) : priceLabel && durationLabel ? (
+          <Text
+            style={{
+              color: colors.brandDeepBlue,
+              fontWeight: '800',
+              fontSize: 22,
+              marginTop: 8,
+            }}
+            testID="premium-price">
+            {priceLabel} / {durationLabel}
+          </Text>
+        ) : (
+          <Text style={{color: colors.danger, marginTop: 8}}>
+            {plansError || 'Premium plan unavailable.'}
+          </Text>
+        )}
       </View>
 
       {error ? (
@@ -155,7 +174,7 @@ export function PremiumScreen() {
         accessibilityRole="button"
         accessibilityLabel="Upgrade Now"
         testID="premium-upgrade-button"
-        disabled={loading || verifying}
+        disabled={loading || verifying || plansLoading || !premiumPlan}
         onPress={() => {
           startUpgrade().catch(() => {});
         }}
@@ -164,7 +183,8 @@ export function PremiumScreen() {
           {
             backgroundColor: colors.brandDeepBlue,
             minHeight: tokens.touch.minTouch,
-            opacity: loading || verifying ? 0.7 : 1,
+            opacity:
+              loading || verifying || plansLoading || !premiumPlan ? 0.7 : 1,
           },
         ]}>
         {loading || verifying ? (

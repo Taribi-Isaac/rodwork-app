@@ -790,6 +790,25 @@ export type ProviderOnboardingProfile = {
   premium_expires_at?: string | null;
 };
 
+export type Plan = {
+  id: number;
+  name: string;
+  type: 'premium' | 'promotion' | string;
+  price: number;
+  price_ngn: number;
+  duration_days: number;
+  is_active: boolean;
+};
+
+export type PlansResponse = {
+  data: Plan[];
+  by_type: {
+    premium: Plan[];
+    promotion: Plan[];
+    [key: string]: Plan[];
+  };
+};
+
 export type PremiumInitializeResponse = {
   authorization_url: string;
   access_code: string;
@@ -798,6 +817,7 @@ export type PremiumInitializeResponse = {
   amount: number;
   currency: string;
   purpose?: string;
+  plan_id?: number;
 };
 
 export type PremiumVerifyResponse = {
@@ -805,6 +825,7 @@ export type PremiumVerifyResponse = {
   status: string;
   reference: string;
   purpose?: string;
+  plan_id?: number | null;
   is_premium?: boolean;
   premium_expires_at?: string | null;
   promotion?: {
@@ -888,12 +909,16 @@ export async function fetchProviderActiveShares(): Promise<
   );
 }
 
+export async function fetchPlans(): Promise<ApiResult<PlansResponse>> {
+  return apiRequest<PlansResponse>('/api/plans');
+}
+
 export async function initializePremiumPayment(
-  purpose: 'premium' | 'promotion' = 'premium',
+  planId: number,
 ): Promise<ApiResult<PremiumInitializeResponse>> {
   return apiRequest<PremiumInitializeResponse>('/api/payments/initialize', {
     method: 'POST',
-    body: JSON.stringify({purpose}),
+    body: JSON.stringify({plan_id: planId}),
   });
 }
 
