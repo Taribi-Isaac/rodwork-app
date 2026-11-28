@@ -81,6 +81,29 @@ jest.mock('react-native-keychain', () => {
   };
 });
 
+jest.mock('@react-native-firebase/app', () => ({
+  __esModule: true,
+  default: () => ({}),
+}));
+
+jest.mock('@react-native-firebase/messaging', () => {
+  const AuthorizationStatus = {
+    NOT_DETERMINED: -1,
+    DENIED: 0,
+    AUTHORIZED: 1,
+    PROVISIONAL: 2,
+  };
+  const messaging = () => ({
+    requestPermission: jest.fn(async () => AuthorizationStatus.AUTHORIZED),
+    getToken: jest.fn(async () => 'test-fcm-token'),
+    onMessage: jest.fn(() => jest.fn()),
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    getInitialNotification: jest.fn(async () => null),
+  });
+  messaging.AuthorizationStatus = AuthorizationStatus;
+  return {__esModule: true, default: messaging};
+});
+
 jest.mock('react-native-image-picker', () => ({
   __esModule: true,
   launchImageLibrary: jest.fn(async () => ({

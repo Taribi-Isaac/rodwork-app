@@ -136,3 +136,7 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Apply after android {} block. Requires android/app/google-services.json
+// (placeholder checked in; replace with Firebase console file for real FCM).
+apply plugin: "com.google.gms.google-services"

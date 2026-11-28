@@ -11,6 +11,7 @@ import {ThemeProvider, useTheme} from './src/theme/ThemeProvider';
 import {ErrorBoundary} from './src/components/ErrorBoundary';
 import {PhotoSplash} from './src/components/PhotoSplash';
 import {AuthProvider} from './src/contexts/AuthContext';
+import {PushBootstrap} from './src/components/PushBootstrap';
 import {PAYSTACK_PUBLIC_KEY} from './src/config/paystack';
 import {RootNavigator} from './src/navigation/RootNavigator';
 
@@ -37,6 +38,7 @@ function App() {
             <PaystackProvider publicKey={PAYSTACK_PUBLIC_KEY} currency="NGN">
               <ErrorBoundary>
                 <AppStatusBar />
+                <PushBootstrap />
                 <View style={styles.fill}>
                   <RootNavigator />
                   {!splashDone ? (

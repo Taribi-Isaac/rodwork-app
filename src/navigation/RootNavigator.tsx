@@ -20,6 +20,7 @@ import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
 import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
 import {ProviderReviewsScreen} from '../screens/provider/ProviderReviewsScreen';
 import {useTheme} from '../theme/ThemeProvider';
+import {navigationRef} from './navigationRef';
 import type {
   AuthStackParamList,
   DiscoverStackParamList,
@@ -235,7 +236,7 @@ function MainTabs() {
 
 export function RootNavigator() {
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <RootStack.Navigator screenOptions={{headerShown: false}}>
         <RootStack.Screen name="Main" component={MainTabs} />
         <RootStack.Screen

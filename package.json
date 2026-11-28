@@ -8,7 +8,7 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
-    "adb:reverse": "adb reverse tcp:8000 tcp:8000",
+    "adb:reverse": "adb reverse tcp:8000 tcp:8000 && adb reverse tcp:8081 tcp:8081",
     "android:device": "npm run adb:reverse && npm run android"
   },
   "dependencies": {
@@ -28,7 +28,9 @@
     "react-native-paystack-webview": "^5.1.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.30.1",
-    "react-native-webview": "^14.0.1"
+    "react-native-webview": "^14.0.1",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/messaging": "^27.2.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

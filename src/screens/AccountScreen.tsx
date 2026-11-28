@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   Modal,
   Pressable,
@@ -14,6 +14,10 @@ import {
   closeAccount,
   startProviderOnboarding,
 } from '../lib/api';
+import {
+  enablePushNotifications,
+  getNotificationPermissionPref,
+} from '../lib/fcm';
 import {maskPhone} from '../lib/phone';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -47,6 +51,18 @@ export function AccountScreen() {
   const [otherReason, setOtherReason] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const [notificationsOff, setNotificationsOff] = useState(false);
+
+  const refreshNotificationPref = useCallback(async () => {
+    const pref = await getNotificationPermissionPref();
+    setNotificationsOff(pref === 'denied');
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      refreshNotificationPref().catch(() => {});
+    }
+  }, [isAuthenticated, refreshNotificationPref]);
 
   const onLogin = () => {
     navigation.getParent()?.navigate('Auth' as never, {
@@ -197,6 +213,38 @@ export function AccountScreen() {
           <Text style={{color: colors.textSecondary, marginBottom: 12}}>
             Mode: {currentRole === 'provider' ? 'Provider' : 'Customer'}
           </Text>
+
+          {notificationsOff ? (
+            <View
+              style={[
+                styles.banner,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  marginBottom: 12,
+                },
+              ]}
+              testID="notifications-off-note">
+              <Text style={{color: colors.textPrimary}}>
+                Notifications are off. You may miss customer calls.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Enable"
+                testID="account-enable-notifications"
+                onPress={() => {
+                  enablePushNotifications()
+                    .then(() => refreshNotificationPref())
+                    .catch(() => {});
+                }}
+                style={{marginTop: 8}}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                  Enable
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Log out"
