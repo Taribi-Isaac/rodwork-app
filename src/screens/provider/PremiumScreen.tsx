@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -19,6 +19,7 @@ import {
   formatPlanPriceNgn,
   usePlans,
 } from '../../hooks/usePlans';
+import {showError, showSuccess} from '../../lib/toast';
 import {useTheme} from '../../theme/ThemeProvider';
 
 type CheckoutSession = {
@@ -32,39 +33,33 @@ export function PremiumScreen() {
   const navigation = useNavigation();
   const {premiumPlan, loading: plansLoading, error: plansError} = usePlans();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-    const t = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const priceLabel = premiumPlan ? formatPlanPriceNgn(premiumPlan) : null;
   const durationLabel = premiumPlan
     ? formatPlanDuration(premiumPlan)
     : null;
+  const premiumTitle =
+    typeof premiumPlan?.duration_days === 'number' &&
+    premiumPlan.duration_days > 0
+      ? `${premiumPlan.duration_days}-Day Premium`
+      : 'Go Premium';
 
   const finishSuccess = useCallback(
     async (reference: string) => {
       setVerifying(true);
-      setError(null);
       try {
         const result = await verifyPremiumPayment(reference);
         if (!result.ok || !result.data.success) {
-          setError(
+          showError(
             result.ok
               ? 'Payment could not be confirmed yet. Try again shortly.'
               : result.error.message,
           );
           return;
         }
-        setToast('You are now Premium. Welcome!');
+        showSuccess('You are now Premium. Welcome!');
         setSession(null);
         setTimeout(() => {
           navigation.goBack();
@@ -78,16 +73,14 @@ export function PremiumScreen() {
 
   const startUpgrade = async () => {
     if (!premiumPlan) {
-      setError('No active Premium plan is available right now.');
+      showError('No active Premium plan is available right now.');
       return;
     }
     setLoading(true);
-    setError(null);
-    setToast(null);
     try {
       const init = await initializePremiumPayment(premiumPlan.id);
       if (!init.ok) {
-        setError(init.error.message);
+        showError(init.error.message);
         return;
       }
 
@@ -124,10 +117,11 @@ export function PremiumScreen() {
           styles.title,
           {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
         ]}>
-        Go Premium
+        {premiumTitle}
       </Text>
       <Text style={{color: colors.textSecondary, marginBottom: 16}}>
-        Get noticed. Stand out from the crowd.
+        Get noticed. Stand out from the crowd
+        {durationLabel ? ` for ${durationLabel}` : ''}.
       </Text>
 
       <View
@@ -166,17 +160,6 @@ export function PremiumScreen() {
           </Text>
         )}
       </View>
-
-      {error ? (
-        <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
-      ) : null}
-      {toast ? (
-        <Text
-          style={{color: colors.success, marginTop: 12, fontWeight: '700'}}
-          testID="premium-success-toast">
-          {toast}
-        </Text>
-      ) : null}
 
       <Pressable
         accessibilityRole="button"

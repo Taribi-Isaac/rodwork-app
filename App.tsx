@@ -12,6 +12,7 @@ import {ErrorBoundary} from './src/components/ErrorBoundary';
 import {PhotoSplash} from './src/components/PhotoSplash';
 import {AuthProvider} from './src/contexts/AuthContext';
 import {PushBootstrap} from './src/components/PushBootstrap';
+import {AppToast} from './src/components/AppToast';
 import {PAYSTACK_PUBLIC_KEY} from './src/config/paystack';
 import {RootNavigator} from './src/navigation/RootNavigator';
 
@@ -45,6 +46,7 @@ function App() {
                     <PhotoSplash onReady={onSplashReady} />
                   ) : null}
                 </View>
+                <AppToast />
               </ErrorBoundary>
             </PaystackProvider>
           </AuthProvider>

@@ -18,10 +18,12 @@ import {
   type ProviderPromotion,
 } from '../../lib/api';
 import {
+  formatBoostTitle,
   formatPlanDuration,
   formatPlanPriceNgn,
   usePlans,
 } from '../../hooks/usePlans';
+import {showError, showSuccess} from '../../lib/toast';
 import {useTheme} from '../../theme/ThemeProvider';
 
 type CheckoutSession = {
@@ -51,12 +53,11 @@ export function PromotionScreen() {
   } = usePlans();
   const [loading, setLoading] = useState(true);
   const [boosting, setBoosting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [active, setActive] = useState<ProviderPromotion[]>([]);
   const [isPremium, setIsPremium] = useState(false);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const boostTitle = formatBoostTitle(promotionPlan);
 
   const listPriceLabel = promotionPlan
     ? formatPlanPriceNgn(promotionPlan)
@@ -85,11 +86,10 @@ export function PromotionScreen() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const result = await fetchProviderPromotions();
       if (!result.ok) {
-        setError(result.error.message);
+        showError(result.error.message);
         setActive([]);
         setIsPremium(false);
         return;
@@ -105,29 +105,20 @@ export function PromotionScreen() {
     load().catch(() => {});
   }, [load]);
 
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-    const t = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   const finishSuccess = useCallback(
     async (reference: string) => {
       setVerifying(true);
-      setError(null);
       try {
         const result = await verifyPremiumPayment(reference);
         if (!result.ok || !result.data.success) {
-          setError(
+          showError(
             result.ok
               ? 'Payment could not be confirmed yet. Try again shortly.'
               : result.error.message,
           );
           return;
         }
-        setToast(
+        showSuccess(
           durationLabel
             ? `Your profile is boosted for ${durationLabel}.`
             : 'Your profile is boosted.',
@@ -146,16 +137,14 @@ export function PromotionScreen() {
 
   const startBoost = async () => {
     if (!promotionPlan) {
-      setError('No active Boost plan is available right now.');
+      showError('No active Boost plan is available right now.');
       return;
     }
     setBoosting(true);
-    setError(null);
-    setToast(null);
     try {
       const init = await initializePremiumPayment(promotionPlan.id);
       if (!init.ok) {
-        setError(init.error.message);
+        showError(init.error.message);
         return;
       }
 
@@ -193,7 +182,7 @@ export function PromotionScreen() {
             styles.title,
             {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
           ]}>
-          Boost Your Profile
+          {boostTitle}
         </Text>
         <Text style={{color: colors.textSecondary, marginBottom: 16}}>
           Appear at the top of matching search results as Sponsored
@@ -281,17 +270,6 @@ export function PromotionScreen() {
             {plansError || 'Boost plan unavailable.'}
           </Text>
         )}
-
-        {error ? (
-          <Text style={{color: colors.danger, marginTop: 12}}>{error}</Text>
-        ) : null}
-        {toast ? (
-          <Text
-            style={{color: colors.success, marginTop: 12, fontWeight: '700'}}
-            testID="promotion-success-toast">
-            {toast}
-          </Text>
-        ) : null}
 
         <Pressable
           accessibilityRole="button"

@@ -17,6 +17,20 @@ jest.mock('react-native-gesture-handler', () => {
 
 jest.mock('react-native-reanimated', () => ({}), {virtual: true});
 
+jest.mock('react-native-toast-message', () => {
+  const React = require('react');
+  return {
+    __esModule: true,
+    default: Object.assign(
+      () => React.createElement(React.Fragment),
+      {
+        show: jest.fn(),
+        hide: jest.fn(),
+      },
+    ),
+  };
+});
+
 jest.mock('@react-native-async-storage/async-storage', () => {
   let store = {};
   return {

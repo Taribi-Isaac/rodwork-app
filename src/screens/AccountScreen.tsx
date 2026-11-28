@@ -10,15 +10,20 @@ import {
 import {useNavigation} from '@react-navigation/native';
 import {useAuth} from '../contexts/AuthContext';
 import {
+  advanceProviderOnboardingStep,
   cancelAccountClosure,
   closeAccount,
+  getProviderOnboardingState,
+  requestProviderRecoveryEmail,
   startProviderOnboarding,
+  verifyProviderRecoveryEmail,
 } from '../lib/api';
 import {
   enablePushNotifications,
   getNotificationPermissionPref,
 } from '../lib/fcm';
 import {maskPhone} from '../lib/phone';
+import {showError, showSuccess} from '../lib/toast';
 import {useTheme} from '../theme/ThemeProvider';
 
 const CLOSE_REASONS = [
@@ -52,17 +57,37 @@ export function AccountScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [notificationsOff, setNotificationsOff] = useState(false);
+  const [needsEmailVerify, setNeedsEmailVerify] = useState(false);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
 
   const refreshNotificationPref = useCallback(async () => {
     const pref = await getNotificationPermissionPref();
     setNotificationsOff(pref === 'denied');
   }, []);
 
+  const refreshEmailPrompt = useCallback(async () => {
+    if (!isAuthenticated || currentRole !== 'provider') {
+      setNeedsEmailVerify(false);
+      return;
+    }
+    const state = await getProviderOnboardingState();
+    if (!state.ok) {
+      setNeedsEmailVerify(false);
+      return;
+    }
+    setNeedsEmailVerify(Boolean(state.data.profile?.recovery_email_required_by));
+  }, [currentRole, isAuthenticated]);
+
   useEffect(() => {
     if (isAuthenticated) {
       refreshNotificationPref().catch(() => {});
+      refreshEmailPrompt().catch(() => {});
     }
-  }, [isAuthenticated, refreshNotificationPref]);
+  }, [isAuthenticated, refreshNotificationPref, refreshEmailPrompt]);
 
   const onLogin = () => {
     navigation.getParent()?.navigate('Auth' as never, {
@@ -82,10 +107,12 @@ export function AccountScreen() {
       try {
         const started = await startProviderOnboarding();
         if (!started.ok) {
+          showError(started.error.message);
           setRoleError(started.error.message);
           return;
         }
         await setRole('provider');
+        showSuccess('You are now in Provider mode.');
       } finally {
         setRoleBusy(false);
       }
@@ -94,6 +121,7 @@ export function AccountScreen() {
     setRoleBusy(true);
     try {
       await setRole('customer');
+      showSuccess('You are now in Customer mode.');
     } finally {
       setRoleBusy(false);
     }
@@ -243,6 +271,24 @@ export function AccountScreen() {
                 </Text>
               </Pressable>
             </View>
+          ) : null}
+
+          {needsEmailVerify ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Verify email"
+              testID="account-verify-email-link"
+              onPress={() => {
+                setEmailDraft('');
+                setEmailCode('');
+                setEmailSent(false);
+                setEmailModalOpen(true);
+              }}
+              style={{marginBottom: 12}}>
+              <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
+                Verify email
+              </Text>
+            </Pressable>
           ) : null}
 
           <Pressable
@@ -478,6 +524,167 @@ export function AccountScreen() {
               accessibilityLabel="Cancel"
               disabled={closeBusy}
               onPress={() => setCloseOpen(false)}
+              style={[
+                styles.closeBtn,
+                {
+                  borderColor: colors.border,
+                  minHeight: tokens.touch.minTouch,
+                },
+              ]}>
+              <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={emailModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEmailModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              {backgroundColor: colors.surface, borderColor: colors.border},
+            ]}
+            testID="account-verify-email-modal">
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '700',
+                fontSize: 18,
+                marginBottom: 8,
+              }}>
+              Verify email
+            </Text>
+            <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+              Secure your account with a recovery email.
+            </Text>
+            <TextInput
+              testID="account-recovery-email"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={emailDraft}
+              onChangeText={setEmailDraft}
+              placeholder="you@example.com"
+              placeholderTextColor={colors.textSecondary}
+              style={[
+                styles.otherInput,
+                {
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                  marginBottom: 10,
+                },
+              ]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send verification code"
+              disabled={emailBusy}
+              onPress={() => {
+                (async () => {
+                  setEmailBusy(true);
+                  try {
+                    const sent = await requestProviderRecoveryEmail(
+                      emailDraft.trim(),
+                    );
+                    if (!sent.ok) {
+                      showError(sent.error.message);
+                      return;
+                    }
+                    setEmailSent(true);
+                    showSuccess('Verification code sent.');
+                  } finally {
+                    setEmailBusy(false);
+                  }
+                })().catch(() => {});
+              }}
+              style={[
+                styles.actionBtn,
+                {
+                  backgroundColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
+                  opacity: emailBusy ? 0.7 : 1,
+                  marginBottom: 10,
+                },
+              ]}>
+              <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                {emailSent ? 'Resend code' : 'Send code'}
+              </Text>
+            </Pressable>
+            {emailSent ? (
+              <>
+                <TextInput
+                  testID="account-recovery-email-code"
+                  value={emailCode}
+                  onChangeText={text =>
+                    setEmailCode(text.replace(/\D/g, '').slice(0, 6))
+                  }
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="••••••"
+                  placeholderTextColor={colors.textSecondary}
+                  style={[
+                    styles.otherInput,
+                    {
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                      marginBottom: 10,
+                    },
+                  ]}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm email code"
+                  disabled={emailBusy || emailCode.length !== 6}
+                  onPress={() => {
+                    (async () => {
+                      setEmailBusy(true);
+                      try {
+                        const verified =
+                          await verifyProviderRecoveryEmail(emailCode);
+                        if (!verified.ok) {
+                          showError(verified.error.message);
+                          return;
+                        }
+                        const stepped = await advanceProviderOnboardingStep(
+                          'recovery_email_verified',
+                        );
+                        if (!stepped.ok) {
+                          showError(stepped.error.message);
+                          return;
+                        }
+                        setNeedsEmailVerify(false);
+                        setEmailModalOpen(false);
+                        showSuccess('Email verified.');
+                      } finally {
+                        setEmailBusy(false);
+                      }
+                    })().catch(() => {});
+                  }}
+                  style={[
+                    styles.actionBtn,
+                    {
+                      backgroundColor: colors.brandDeepBlue,
+                      minHeight: tokens.touch.minTouch,
+                      opacity:
+                        emailBusy || emailCode.length !== 6 ? 0.6 : 1,
+                      marginBottom: 10,
+                    },
+                  ]}>
+                  <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                    Confirm
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+              onPress={() => setEmailModalOpen(false)}
               style={[
                 styles.closeBtn,
                 {

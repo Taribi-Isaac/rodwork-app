@@ -22,6 +22,7 @@ import {
   verifyOtp,
 } from '../../lib/api';
 import {maskPhone} from '../../lib/phone';
+import {showSuccess} from '../../lib/toast';
 import type {AuthReturnTo, AuthStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 
@@ -29,30 +30,9 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'LoginOtp'>;
 
 function leaveAfterLogin(
   navigation: Props['navigation'],
-  returnTo?: AuthReturnTo,
+  returnTo: AuthReturnTo | undefined,
+  role: 'customer' | 'provider',
 ) {
-  if (returnTo?.type === 'account') {
-    navigation.getParent()?.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [
-          {
-            name: 'Main',
-            state: {
-              routes: [
-                {name: 'Discover'},
-                {name: 'RecentContacts'},
-                {name: 'Account'},
-              ],
-              index: 2,
-            },
-          },
-        ],
-      }),
-    );
-    return;
-  }
-
   if (returnTo?.type === 'provider_onboarding') {
     navigation.getParent()?.dispatch(
       CommonActions.reset({
@@ -111,6 +91,31 @@ function leaveAfterLogin(
     return;
   }
 
+  // Default + Account return: customer → Discover, provider → Provider Home.
+  if (role === 'provider') {
+    navigation.getParent()?.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Main',
+            state: {
+              routes: [
+                {name: 'ProviderHome'},
+                {name: 'ProviderProfile'},
+                {name: 'ProviderAvailability'},
+                {name: 'ProviderReviews'},
+                {name: 'Account'},
+              ],
+              index: 0,
+            },
+          },
+        ],
+      }),
+    );
+    return;
+  }
+
   navigation.getParent()?.dispatch(
     CommonActions.reset({
       index: 0,
@@ -136,7 +141,7 @@ function leaveAfterLogin(
 
 export function LoginOtpScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
-  const {login, setRole} = useAuth();
+  const {login, setRole, currentRole} = useAuth();
   const phone = route.params.phone;
   const returnTo = route.params.returnTo;
   const inputRef = useRef<TextInput>(null);
@@ -144,7 +149,6 @@ export function LoginOtpScreen({navigation, route}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [toastVisible, setToastVisible] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 250);
@@ -173,16 +177,15 @@ export function LoginOtpScreen({navigation, route}: Props) {
         pendingClosure: Boolean(result.pending_closure),
         closureExpiresAt: result.closure_expires_at ?? null,
       });
+      let role: 'customer' | 'provider' = currentRole;
       if (returnTo?.type === 'provider_onboarding') {
         await setRole('provider');
+        role = 'provider';
         await startProviderOnboarding();
         await advanceProviderOnboardingStep('phone_verified');
       }
-      setToastVisible(true);
-      setTimeout(() => {
-        setToastVisible(false);
-        leaveAfterLogin(navigation, returnTo);
-      }, 1500);
+      showSuccess("Phone verified — you're logged in");
+      leaveAfterLogin(navigation, returnTo, role);
     } catch (err) {
       if (err instanceof ApiAuthError) {
         if (err.attemptsRemaining === 0) {
@@ -373,16 +376,6 @@ export function LoginOtpScreen({navigation, route}: Props) {
           </Text>
         </Pressable>
       </ScrollView>
-
-      {toastVisible ? (
-        <View
-          style={[styles.toast, {backgroundColor: colors.brandDeepBlue}]}
-          testID="login-success-toast">
-          <Text style={{color: colors.textOnBrand, fontWeight: '600'}}>
-            Phone verified — you&apos;re logged in
-          </Text>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -411,15 +404,5 @@ const styles = StyleSheet.create({
     marginTop: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  toast: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 32,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    alignItems: 'center',
   },
 });

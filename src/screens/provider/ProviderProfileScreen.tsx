@@ -24,6 +24,7 @@ import {
   requestLocationPermission,
 } from '../../lib/location';
 import {formatRadiusKmLabel} from '../../lib/providerGps';
+import {showError, showSuccess} from '../../lib/toast';
 import {PremiumBadge} from '../../components/PremiumBadge';
 import {ProviderAvatar} from '../../components/ProviderAvatar';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -39,21 +40,21 @@ export function ProviderProfileScreen() {
   const [coverage, setCoverageState] = useState<ProviderCoverageArea[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [updatingRadius, setUpdatingRadius] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadFailed(false);
     try {
       let state = await getProviderOnboardingState();
       if (!state.ok) {
         state = await startProviderOnboarding();
       }
       if (!state.ok) {
-        setError(state.error.message);
+        showError(state.error.message);
+        setLoadFailed(true);
         return;
       }
       setProfile(state.data.profile ?? null);
@@ -65,7 +66,8 @@ export function ProviderProfileScreen() {
         setCoverageState([]);
       }
     } catch {
-      setError('Could not load your profile.');
+      showError('Could not load your profile.');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -74,14 +76,6 @@ export function ProviderProfileScreen() {
   useEffect(() => {
     load().catch(() => {});
   }, [load]);
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-    const t = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const categoryName = (id: number | null) => {
     if (id == null) {
@@ -104,8 +98,6 @@ export function ProviderProfileScreen() {
   );
 
   const uploadPhoto = async () => {
-    setError(null);
-    setToast(null);
     const picked = await launchImageLibrary({
       mediaType: 'photo',
       selectionLimit: 1,
@@ -116,7 +108,7 @@ export function ProviderProfileScreen() {
     }
     const asset = picked.assets?.[0];
     if (!asset?.uri) {
-      setError(picked.errorMessage || 'Could not read the selected photo.');
+      showError(picked.errorMessage || 'Could not read the selected photo.');
       return;
     }
     setPhotoBusy(true);
@@ -128,10 +120,15 @@ export function ProviderProfileScreen() {
         typeMime: asset.type,
       });
       if (!result.ok) {
-        setError(result.error.message);
+        const raw = result.error.message;
+        showError(
+          raw === 'The server returned an unexpected response.'
+            ? "Couldn't upload your photo right now. Please try again."
+            : raw,
+        );
         return;
       }
-      setToast('Profile photo updated.');
+      showSuccess('Profile updated.');
       await load();
     } finally {
       setPhotoBusy(false);
@@ -140,17 +137,15 @@ export function ProviderProfileScreen() {
 
   const applyRadius = async (radiusMeters: number) => {
     setSaving(true);
-    setError(null);
-    setToast(null);
     try {
       const permission = await requestLocationPermission();
       if (permission !== 'granted') {
-        setError('Allow location access to set where you serve.');
+        showError('Allow location access to set where you serve.');
         return;
       }
       const coords = await getCurrentLocation();
       if (!coords) {
-        setError('Could not read your location. Try again outdoors.');
+        showError('Could not read your location. Try again outdoors.');
         return;
       }
       if (__DEV__) {
@@ -167,10 +162,10 @@ export function ProviderProfileScreen() {
         console.log('[coverage] applyRadius after API', result);
       }
       if (!result.ok) {
-        setError(result.error.message);
+        showError(result.error.message);
         return;
       }
-      setToast(`You now serve a ${formatRadiusKmLabel(radiusMeters)} area.`);
+      showSuccess('Coverage area saved.');
       setUpdatingRadius(false);
       await load();
     } finally {
@@ -228,9 +223,8 @@ export function ProviderProfileScreen() {
           </View>
         </View>
 
-        {error ? (
+        {loadFailed ? (
           <View style={{marginBottom: 16}}>
-            <Text style={{color: colors.danger, marginBottom: 8}}>{error}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Retry"
@@ -429,16 +423,6 @@ export function ProviderProfileScreen() {
           </View>
         ) : null}
       </ScrollView>
-
-      {toast ? (
-        <View
-          style={[styles.toast, {backgroundColor: colors.brandDeepBlue}]}
-          testID="coverage-success-toast">
-          <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
-            {toast}
-          </Text>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -506,13 +490,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
-  },
-  toast: {
-    position: 'absolute',
-    left: 24,
-    right: 24,
-    bottom: 24,
-    borderRadius: 12,
-    padding: 14,
   },
 });

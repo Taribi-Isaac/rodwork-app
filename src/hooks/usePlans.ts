@@ -28,6 +28,15 @@ export function formatPlanDuration(plan: Plan): string {
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
+/** e.g. "30-Day Boost" from admin-configured duration_days. */
+export function formatBoostTitle(plan: Plan | null | undefined): string {
+  const days = plan?.duration_days;
+  if (typeof days !== 'number' || days < 1) {
+    return 'Profile Boost';
+  }
+  return `${days}-Day Boost`;
+}
+
 export function usePlans(): UsePlansResult {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [byType, setByType] = useState<PlansResponse['by_type']>({

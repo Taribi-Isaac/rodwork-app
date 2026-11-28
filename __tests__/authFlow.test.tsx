@@ -162,12 +162,13 @@ test('LoginOtpScreen verify button requires 6 digits (no auto-verify)', async ()
   });
   await flush();
   expect(verifyOtp).toHaveBeenCalledWith('+2348012345678', '123456');
-  expect(
-    tree!.root.findByProps({testID: 'login-success-toast'}),
-  ).toBeTruthy();
-  await ReactTestRenderer.act(() => {
-    jest.advanceTimersByTime(1500);
-  });
+  const Toast = require('react-native-toast-message').default;
+  expect(Toast.show).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'success',
+      text1: "Phone verified — you're logged in",
+    }),
+  );
   await ReactTestRenderer.act(() => {
     tree!.unmount();
   });
