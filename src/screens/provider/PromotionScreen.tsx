@@ -105,6 +105,14 @@ export function PromotionScreen() {
     load().catch(() => {});
   }, [load]);
 
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   const finishSuccess = useCallback(
     async (reference: string) => {
       setVerifying(true);

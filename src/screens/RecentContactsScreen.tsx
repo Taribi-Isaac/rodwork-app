@@ -62,13 +62,6 @@ export function RecentContactsScreen({navigation}: Props = {}) {
       style={[styles.root, {backgroundColor: colors.surfaceMuted}]}
       edges={['top', 'left', 'right']}
       testID="screen-Recent Contacts">
-      <Text
-        style={[
-          styles.title,
-          {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-        ]}>
-        Recent Contacts
-      </Text>
       <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
         Recently viewed providers
       </Text>

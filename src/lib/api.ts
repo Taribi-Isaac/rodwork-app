@@ -1,4 +1,4 @@
-import {API_BASE_URL} from '../config/api';
+import {API_BASE_URL, logApiDevConnectionFailure} from '../config/api';
 import {
   ApiAuthError,
   ApiNetworkError,
@@ -137,6 +137,7 @@ export async function apiRequest<T = unknown>(
       headers,
     });
   } catch {
+    logApiDevConnectionFailure(API_BASE_URL);
     return {
       ok: false,
       status: 0,
@@ -1161,38 +1162,53 @@ export async function setCoverage(
   lat: number,
   lng: number,
 ): Promise<ApiResult<{coverage: ProviderCoverageArea}>> {
+  if (
+    typeof lat !== 'number' ||
+    typeof lng !== 'number' ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  ) {
+    return {
+      ok: false,
+      status: 0,
+      error: {
+        status: 'error',
+        code: 'coverage_incomplete',
+        message: 'Your location is required to set a service radius.',
+      },
+    };
+  }
+
   const payload = {
     area_type: 'radius' as const,
     centroid_lat: lat,
     centroid_lng: lng,
-    radius_meters: radiusMeters,
+    radius_meters: Math.round(radiusMeters),
   };
 
-  const listed = await listProviderCoverage(50);
-  const existing =
-    listed.ok
-      ? listed.data.coverage.find(
-          area => area.is_active && area.area_type === 'radius',
-        )
-      : undefined;
-
-  if (existing) {
-    return apiRequest<{coverage: ProviderCoverageArea}>(
-      `/api/provider/coverage/${existing.id}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      },
-    );
+  if (__DEV__) {
+    // eslint-disable-next-line no-console
+    console.log('[coverage] setCoverage request', payload);
   }
 
-  return apiRequest<{coverage: ProviderCoverageArea}>(
+  // Backend upserts active radius on POST — avoid GET→POST races.
+  const result = await apiRequest<{coverage: ProviderCoverageArea}>(
     '/api/provider/coverage',
     {
       method: 'POST',
       body: JSON.stringify(payload),
     },
   );
+
+  if (__DEV__) {
+    // eslint-disable-next-line no-console
+    console.log(
+      '[coverage] setCoverage response',
+      result.ok ? {ok: true, id: result.data.coverage?.id} : result,
+    );
+  }
+
+  return result;
 }
 
 export type ProviderLocationResponse = {

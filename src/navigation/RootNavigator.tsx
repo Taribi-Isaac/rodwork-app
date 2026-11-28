@@ -87,11 +87,15 @@ function TabIcon({label}: {label: string}) {
 }
 
 function CustomerTabs() {
-  const {colors} = useTheme();
+  const {colors, mode} = useTheme();
   return (
     <Tab.Navigator
+      key={`customer-tabs-${mode}`}
       screenOptions={{
         headerShown: false,
+        headerStyle: {backgroundColor: colors.surface},
+        headerTintColor: colors.textPrimary,
+        headerTitleStyle: {color: colors.textPrimary},
         tabBarActiveTintColor: colors.brandDeepBlue,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: {backgroundColor: colors.surface, minHeight: 56},
@@ -158,11 +162,15 @@ function ProviderHomeStackNavigator() {
 }
 
 function ProviderTabs() {
-  const {colors} = useTheme();
+  const {colors, mode} = useTheme();
   return (
     <Tab.Navigator
+      key={`provider-tabs-${mode}`}
       screenOptions={{
         headerShown: false,
+        headerStyle: {backgroundColor: colors.surface},
+        headerTintColor: colors.textPrimary,
+        headerTitleStyle: {color: colors.textPrimary},
         tabBarActiveTintColor: colors.brandDeepBlue,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: {backgroundColor: colors.surface, minHeight: 56},

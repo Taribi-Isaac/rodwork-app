@@ -151,11 +151,6 @@ describe('provider API wrappers', () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        status: 200,
-        json: async () => ({coverage: []}),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
         status: 201,
         json: async () => ({
           coverage: {
@@ -181,7 +176,7 @@ describe('provider API wrappers', () => {
       expect.objectContaining({method: 'POST'}),
     );
     const coverageBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[2][1].body,
+      (global.fetch as jest.Mock).mock.calls[1][1].body,
     );
     expect(coverageBody).toMatchObject({
       area_type: 'radius',

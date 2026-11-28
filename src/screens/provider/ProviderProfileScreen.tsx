@@ -11,7 +11,6 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {useTaxonomy} from '../../hooks/useTaxonomy';
 import {
-  deleteProviderPhoto,
   getProviderOnboardingState,
   listProviderCoverage,
   setCoverage,
@@ -76,6 +75,14 @@ export function ProviderProfileScreen() {
     load().catch(() => {});
   }, [load]);
 
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   const categoryName = (id: number | null) => {
     if (id == null) {
       return 'All services';
@@ -131,23 +138,6 @@ export function ProviderProfileScreen() {
     }
   };
 
-  const removePhoto = async () => {
-    setPhotoBusy(true);
-    setError(null);
-    setToast(null);
-    try {
-      const result = await deleteProviderPhoto('profile');
-      if (!result.ok) {
-        setError(result.error.message);
-        return;
-      }
-      setToast('Profile photo removed.');
-      await load();
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-
   const applyRadius = async (radiusMeters: number) => {
     setSaving(true);
     setError(null);
@@ -163,7 +153,19 @@ export function ProviderProfileScreen() {
         setError('Could not read your location. Try again outdoors.');
         return;
       }
+      if (__DEV__) {
+        // eslint-disable-next-line no-console
+        console.log('[coverage] applyRadius before API', {
+          radiusMeters,
+          lat: coords.lat,
+          lng: coords.lng,
+        });
+      }
       const result = await setCoverage(radiusMeters, coords.lat, coords.lng);
+      if (__DEV__) {
+        // eslint-disable-next-line no-console
+        console.log('[coverage] applyRadius after API', result);
+      }
       if (!result.ok) {
         setError(result.error.message);
         return;
@@ -191,14 +193,6 @@ export function ProviderProfileScreen() {
       style={{flex: 1, backgroundColor: colors.surface}}
       testID="screen-ProviderProfile">
       <ScrollView contentContainerStyle={styles.content}>
-        <Text
-          style={[
-            styles.title,
-            {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-          ]}>
-          Profile
-        </Text>
-
         <View style={styles.avatarRow} testID="profile-avatar-section">
           <ProviderAvatar
             name={profile?.display_name}
@@ -231,20 +225,6 @@ export function ProviderProfileScreen() {
                 </Text>
               )}
             </Pressable>
-            {profile?.profile_photo_url ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Remove Photo"
-                testID="remove-photo-button"
-                disabled={photoBusy}
-                onPress={() => {
-                  removePhoto().catch(() => {});
-                }}>
-                <Text style={{color: colors.danger, fontWeight: '700'}}>
-                  Remove Photo
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
         </View>
 

@@ -97,13 +97,6 @@ export function ProviderAvailabilityScreen() {
     <SafeAreaView
       style={[styles.root, {backgroundColor: colors.surface}]}
       testID="screen-ProviderAvailability">
-      <Text
-        style={[
-          styles.title,
-          {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-        ]}>
-        Availability
-      </Text>
       <Text style={{color: colors.textSecondary, marginBottom: 24}}>
         Tell customers when you are taking calls. Share live location from Home
         if you are a mobile provider.

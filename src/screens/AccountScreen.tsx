@@ -87,14 +87,6 @@ export function AccountScreen() {
     <View
       style={[styles.root, {backgroundColor: colors.surface}]}
       testID="screen-Account">
-      <Text
-        style={[
-          styles.title,
-          {color: colors.textPrimary, fontSize: tokens.typography.sizeXl},
-        ]}>
-        Account
-      </Text>
-
       {isLoading ? (
         <Text style={{color: colors.textSecondary, marginBottom: 24}}>
           Checking your session…

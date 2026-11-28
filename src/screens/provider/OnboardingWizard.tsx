@@ -348,8 +348,14 @@ export function OnboardingWizard({snapshot, onUpdated}: Props) {
               <TextInput
                 testID="onboarding-email-token"
                 value={emailToken}
-                onChangeText={setEmailToken}
-                placeholder="Verification code"
+                onChangeText={text =>
+                  setEmailToken(text.replace(/\D/g, '').slice(0, 6))
+                }
+                autoFocus
+                keyboardType="number-pad"
+                maxLength={6}
+                accessibilityLabel="Recovery email code"
+                placeholder="••••••"
                 placeholderTextColor={colors.textSecondary}
                 style={[
                   styles.input,

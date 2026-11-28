@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -36,6 +36,14 @@ export function PremiumScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [verifying, setVerifying] = useState(false);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const priceLabel = premiumPlan ? formatPlanPriceNgn(premiumPlan) : null;
   const durationLabel = premiumPlan
