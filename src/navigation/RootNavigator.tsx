@@ -17,6 +17,7 @@ import {ProviderHomeScreen} from '../screens/provider/ProviderHomeScreen';
 import {PremiumScreen} from '../screens/provider/PremiumScreen';
 import {PromotionScreen} from '../screens/provider/PromotionScreen';
 import {ProviderProfileScreen} from '../screens/provider/ProviderProfileScreen';
+import {EditProviderProfileScreen} from '../screens/provider/EditProviderProfileScreen';
 import {ProviderAvailabilityScreen} from '../screens/provider/ProviderAvailabilityScreen';
 import {ProviderReviewsScreen} from '../screens/provider/ProviderReviewsScreen';
 import {useTheme} from '../theme/ThemeProvider';
@@ -25,6 +26,7 @@ import type {
   AuthStackParamList,
   DiscoverStackParamList,
   ProviderHomeStackParamList,
+  ProviderProfileStackParamList,
   RootStackParamList,
   RootTabParamList,
 } from './types';
@@ -34,6 +36,8 @@ const DiscoverStack = createNativeStackNavigator<DiscoverStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const ProviderHomeStack =
   createNativeStackNavigator<ProviderHomeStackParamList>();
+const ProviderProfileStack =
+  createNativeStackNavigator<ProviderProfileStackParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function DiscoverStackNavigator() {
@@ -162,6 +166,29 @@ function ProviderHomeStackNavigator() {
   );
 }
 
+function ProviderProfileStackNavigator() {
+  const {colors} = useTheme();
+  return (
+    <ProviderProfileStack.Navigator
+      screenOptions={{
+        headerStyle: {backgroundColor: colors.surface},
+        headerTintColor: colors.brandDeepBlue,
+        headerTitleStyle: {color: colors.textPrimary},
+      }}>
+      <ProviderProfileStack.Screen
+        name="ProviderProfileMain"
+        component={ProviderProfileScreen}
+        options={{title: 'Profile'}}
+      />
+      <ProviderProfileStack.Screen
+        name="EditProviderProfile"
+        component={EditProviderProfileScreen}
+        options={{title: 'Edit Profile'}}
+      />
+    </ProviderProfileStack.Navigator>
+  );
+}
+
 function ProviderTabs() {
   const {colors, mode} = useTheme();
   return (
@@ -187,11 +214,10 @@ function ProviderTabs() {
       />
       <Tab.Screen
         name="ProviderProfile"
-        component={ProviderProfileScreen}
+        component={ProviderProfileStackNavigator}
         options={{
           title: 'Profile',
           tabBarLabel: 'Profile',
-          headerShown: true,
           tabBarIcon: () => <TabIcon label="🧰" />,
         }}
       />

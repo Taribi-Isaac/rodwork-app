@@ -13,6 +13,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {AreaPickerModal} from '../components/AreaPickerModal';
+import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {useAuth} from '../contexts/AuthContext';
 import {
   ApiAuthError,
@@ -41,8 +42,12 @@ import {
   attachLocationShareToRecentContact,
   recordRecentContact,
 } from '../lib/recentContacts';
+import {trackingLinkForToken} from '../lib/locationShare';
+import {showError} from '../lib/toast';
 import type {DiscoverStackParamList} from '../navigation/types';
 import {useTheme} from '../theme/ThemeProvider';
+
+export {trackingLinkForToken} from '../lib/locationShare';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'CallGate'>;
 
@@ -57,10 +62,6 @@ type GatePhase =
 
 const SHARE_DURATIONS = [15, 30, 60, 120] as const;
 type ShareDuration = (typeof SHARE_DURATIONS)[number];
-
-export function trackingLinkForToken(token: string): string {
-  return `https://rodwork.com/track/${token}`;
-}
 
 /** Normalize backend tel_uri to a clean dialler URL. */
 export function normalizeTelUri(telUri: string): string {
@@ -109,9 +110,9 @@ export function CallGateScreen({navigation, route}: Props) {
   );
   const [copied, setCopied] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [shareDuration, setShareDuration] = useState<ShareDuration>(30);
   const [shareBusy, setShareBusy] = useState(false);
-  const [shareToast, setShareToast] = useState<string | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [contactId, setContactId] = useState<number | null>(
     initialContactId ?? null,
@@ -328,21 +329,19 @@ export function CallGateScreen({navigation, route}: Props) {
         lng: location.lng,
       });
       if (!result.ok) {
+        showError(result.error.message);
         setErrorMessage(result.error.message);
         return;
       }
       const link = trackingLinkForToken(result.data.share_token);
       setShareLink(link);
-      setShareToast('Location shared. Copy the tracking link below.');
       await attachLocationShareToRecentContact({
         providerId,
         token: result.data.share_token,
         expiresAt: result.data.expires_at,
       });
       setShareModalOpen(false);
-      setTimeout(() => {
-        navigation.popToTop();
-      }, 1200);
+      setLinkModalOpen(true);
     } finally {
       setShareBusy(false);
     }
@@ -398,35 +397,6 @@ export function CallGateScreen({navigation, route}: Props) {
                 No thanks
               </Text>
             </Pressable>
-            {shareToast ? (
-              <Text
-                style={{color: colors.success, marginTop: 16, fontWeight: '700'}}
-                testID="callgate-share-toast">
-                {shareToast}
-              </Text>
-            ) : null}
-            {shareLink ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Copy tracking link"
-                testID="callgate-copy-share-link"
-                onPress={() => {
-                  Clipboard.setString(shareLink);
-                  setShareToast('Tracking link copied.');
-                }}
-                style={[
-                  styles.secondaryBtn,
-                  {
-                    borderColor: colors.brandDeepBlue,
-                    minHeight: tokens.touch.minTouch,
-                    marginTop: 12,
-                  },
-                ]}>
-                <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
-                  Copy link
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
         ) : null}
 
@@ -752,6 +722,17 @@ export function CallGateScreen({navigation, route}: Props) {
           </View>
         </View>
       </Modal>
+
+      <LocationShareLinkModal
+        visible={linkModalOpen && Boolean(shareLink)}
+        providerName={providerName}
+        shareLink={shareLink ?? ''}
+        testID="callgate-share-link-modal"
+        onDone={() => {
+          setLinkModalOpen(false);
+          navigation.popToTop();
+        }}
+      />
 
       <Modal
         visible={phase === 'deny'}

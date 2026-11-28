@@ -267,6 +267,9 @@ export type PublicProviderDetail = {
   premium_expires_at?: string | null;
   profile_photo_url?: string | null;
   business_photo_url?: string | null;
+  bio?: string | null;
+  business_name?: string | null;
+  portfolio_image_urls?: string[];
   availability_label: string;
   coverage_summary: {
     label: string;
@@ -859,8 +862,27 @@ export type ProviderOnboardingProfile = {
   is_premium?: boolean;
   premium_expires_at?: string | null;
   recovery_email_required_by?: string | null;
+  bio?: string | null;
+  business_name?: string | null;
   profile_photo_url?: string | null;
   business_photo_url?: string | null;
+  portfolio_image_urls?: string[];
+};
+
+export type EditableProviderProfile = {
+  id: number;
+  display_name: string | null;
+  business_name: string | null;
+  bio: string | null;
+  profile_type: string | null;
+  is_mobile: boolean;
+  phone: string | null;
+  recovery_email: string | null;
+  recovery_email_verified_at: string | null;
+  profile_photo_url: string | null;
+  business_photo_url: string | null;
+  portfolio_images: string[];
+  portfolio_image_urls: string[];
 };
 
 export type Plan = {
@@ -1029,6 +1051,81 @@ export async function deleteProviderPhoto(
     `/api/provider/upload-photo/${type}`,
     {method: 'DELETE', body: JSON.stringify({})},
   );
+}
+
+export async function getEditableProviderProfile(): Promise<
+  ApiResult<{profile: EditableProviderProfile}>
+> {
+  return apiRequest<{profile: EditableProviderProfile}>('/api/provider/profile');
+}
+
+export async function updateProviderProfile(input: {
+  display_name: string;
+  business_name?: string | null;
+  recovery_email?: string | null;
+  bio?: string | null;
+}): Promise<
+  ApiResult<{
+    profile: EditableProviderProfile;
+    requires_email_verification?: boolean;
+  }>
+> {
+  return apiRequest<{
+    profile: EditableProviderProfile;
+    requires_email_verification?: boolean;
+  }>('/api/provider/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function uploadPortfolioImage(input: {
+  uri: string;
+  fileName?: string | null;
+  typeMime?: string | null;
+  index?: number;
+}): Promise<
+  ApiResult<{portfolio_images: string[]; portfolio_image_urls: string[]}>
+> {
+  const form = new FormData();
+  const name =
+    input.fileName && input.fileName.trim() !== ''
+      ? input.fileName
+      : `portfolio_${Date.now()}.jpg`;
+  const mime =
+    input.typeMime && input.typeMime.trim() !== ''
+      ? input.typeMime
+      : 'image/jpeg';
+  form.append('image', {
+    uri: input.uri,
+    name,
+    type: mime,
+  } as unknown as Blob);
+  if (typeof input.index === 'number') {
+    form.append('index', String(input.index));
+  }
+
+  return apiRequest<{
+    portfolio_images: string[];
+    portfolio_image_urls: string[];
+  }>('/api/provider/portfolio', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function deletePortfolioImage(
+  index: number,
+): Promise<
+  ApiResult<{portfolio_images: string[]; portfolio_image_urls: string[]}>
+> {
+  return apiRequest<{
+    portfolio_images: string[];
+    portfolio_image_urls: string[];
+  }>(`/api/provider/portfolio/${index}`, {
+    method: 'DELETE',
+    body: JSON.stringify({}),
+  });
 }
 
 export async function initializePremiumPayment(

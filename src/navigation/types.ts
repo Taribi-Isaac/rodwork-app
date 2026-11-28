@@ -41,6 +41,11 @@ export type ProviderHomeStackParamList = {
   Promotion: undefined;
 };
 
+export type ProviderProfileStackParamList = {
+  ProviderProfileMain: undefined;
+  EditProviderProfile: undefined;
+};
+
 export type RootTabParamList = {
   Discover: undefined;
   RecentContacts: undefined;

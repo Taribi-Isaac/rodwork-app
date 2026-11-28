@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {launchImageLibrary} from 'react-native-image-picker';
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTaxonomy} from '../../hooks/useTaxonomy';
 import {
   getProviderOnboardingState,
@@ -28,11 +30,16 @@ import {showError, showSuccess} from '../../lib/toast';
 import {PremiumBadge} from '../../components/PremiumBadge';
 import {ProviderAvatar} from '../../components/ProviderAvatar';
 import {useTheme} from '../../theme/ThemeProvider';
+import type {ProviderProfileStackParamList} from '../../navigation/types';
 
 const RADIUS_OPTIONS_M = [5000, 10000, 15000, 25000];
 
 export function ProviderProfileScreen() {
   const {colors, tokens} = useTheme();
+  const navigation =
+    useNavigation<
+      NativeStackNavigationProp<ProviderProfileStackParamList>
+    >();
   const {categories} = useTaxonomy();
   const [profile, setProfile] = useState<ProviderOnboardingProfile | null>(
     null,
@@ -238,6 +245,24 @@ export function ProviderProfileScreen() {
           </View>
         ) : null}
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit Profile"
+          testID="edit-profile-button"
+          onPress={() => navigation.navigate('EditProviderProfile')}
+          style={[
+            styles.photoBtn,
+            {
+              backgroundColor: colors.brandDeepBlue,
+              minHeight: tokens.touch.minTouch,
+              marginBottom: 16,
+            },
+          ]}>
+          <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+            Edit Profile
+          </Text>
+        </Pressable>
+
         <View
           style={[
             styles.card,
@@ -251,6 +276,11 @@ export function ProviderProfileScreen() {
             }}>
             {profile?.display_name || 'Your provider profile'}
           </Text>
+          {profile?.bio ? (
+            <Text style={{color: colors.textSecondary, marginTop: 6}}>
+              {profile.bio}
+            </Text>
+          ) : null}
           <View style={styles.badgeRow}>
             {profile?.is_premium ? <PremiumBadge /> : null}
             {profile?.is_mobile ? (

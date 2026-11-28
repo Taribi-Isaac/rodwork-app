@@ -1,7 +1,9 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -47,6 +49,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
   const [detail, setDetail] = useState<PublicProviderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
 
   useEffect(() => {
     recordRecentContact({
@@ -246,6 +249,33 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             )}
           </View>
 
+          {(detail?.portfolio_image_urls?.length ?? 0) > 0 ? (
+            <View style={styles.section} testID="provider-portfolio-section">
+              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                Portfolio ({detail!.portfolio_image_urls!.length})
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.portfolioRow}>
+                {detail!.portfolio_image_urls!.map((url, index) => (
+                  <Pressable
+                    key={`${url}-${index}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Portfolio photo ${index + 1}`}
+                    testID={`portfolio-thumb-${index}`}
+                    onPress={() => setViewerUrl(url)}
+                    style={[
+                      styles.portfolioThumb,
+                      {borderColor: colors.border},
+                    ]}>
+                    <Image source={{uri: url}} style={styles.portfolioImage} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
               Reviews
@@ -388,6 +418,28 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           providerName={displayName}
           onClose={() => setReportOpen(false)}
         />
+
+        <Modal
+          visible={viewerUrl != null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setViewerUrl(null)}>
+          <Pressable
+            style={styles.viewerBackdrop}
+            accessibilityRole="button"
+            accessibilityLabel="Close photo"
+            testID="portfolio-viewer-close"
+            onPress={() => setViewerUrl(null)}>
+            {viewerUrl ? (
+              <Image
+                source={{uri: viewerUrl}}
+                style={styles.viewerImage}
+                resizeMode="contain"
+                testID="portfolio-viewer-image"
+              />
+            ) : null}
+          </Pressable>
+        </Modal>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -440,6 +492,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  portfolioRow: {gap: 10, paddingRight: 8},
+  portfolioThumb: {
+    width: 112,
+    height: 112,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  portfolioImage: {width: '100%', height: '100%'},
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  viewerImage: {width: '100%', height: '80%'},
   reviewCard: {
     borderWidth: 1,
     borderRadius: 14,

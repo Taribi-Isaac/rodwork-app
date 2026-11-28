@@ -1,22 +1,41 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {ReportModal} from '../components/ReportModal';
 import {ReviewModal} from '../components/ReviewModal';
 import {useAuth} from '../contexts/AuthContext';
-import {revokeLocationShare} from '../lib/api';
+import {createLocationShare, revokeLocationShare} from '../lib/api';
 import {
+  getCurrentLocation,
+  requestLocationPermission,
+} from '../lib/location';
+import {
+  attachLocationShareToRecentContact,
   clearLocationShareFromRecentContact,
   isLocationShareActive,
   loadRecentContacts,
   markRecentContactReviewed,
   type RecentContact,
 } from '../lib/recentContacts';
+import {trackingLinkForToken} from '../lib/locationShare';
+import {showError} from '../lib/toast';
 import {useTheme} from '../theme/ThemeProvider';
 import type {RootTabParamList} from '../navigation/types';
 
 type Props = Partial<BottomTabScreenProps<RootTabParamList, 'RecentContacts'>>;
+
+const SHARE_DURATIONS = [15, 30, 60, 120] as const;
+type ShareDuration = (typeof SHARE_DURATIONS)[number];
 
 function formatViewedAt(iso: string): string {
   const d = new Date(iso);
@@ -41,6 +60,13 @@ export function RecentContactsScreen({navigation}: Props = {}) {
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<RecentContact | null>(null);
+  const [shareDuration, setShareDuration] = useState<ShareDuration>(30);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [linkModal, setLinkModal] = useState<{
+    providerName: string;
+    link: string;
+  } | null>(null);
 
   const refresh = useCallback(() => {
     loadRecentContacts().then(list => {
@@ -56,6 +82,46 @@ export function RecentContactsScreen({navigation}: Props = {}) {
       unsub?.();
     };
   }, [navigation, refresh]);
+
+  const onConfirmShare = async () => {
+    if (!shareTarget) {
+      return;
+    }
+    setShareBusy(true);
+    try {
+      const permission = await requestLocationPermission();
+      if (permission !== 'granted') {
+        showError('Allow location access to share your pin.');
+        return;
+      }
+      const coords = await getCurrentLocation();
+      if (!coords) {
+        showError('Could not read your location. Try again outdoors.');
+        return;
+      }
+      const result = await createLocationShare({
+        provider_id: shareTarget.providerId,
+        duration_minutes: shareDuration,
+        lat: coords.lat,
+        lng: coords.lng,
+      });
+      if (!result.ok) {
+        showError(result.error.message);
+        return;
+      }
+      await attachLocationShareToRecentContact({
+        providerId: shareTarget.providerId,
+        token: result.data.share_token,
+        expiresAt: result.data.expires_at,
+      });
+      const link = trackingLinkForToken(result.data.share_token);
+      setLinkModal({providerName: shareTarget.name, link});
+      setShareTarget(null);
+      refresh();
+    } finally {
+      setShareBusy(false);
+    }
+  };
 
   return (
     <SafeAreaView
@@ -115,7 +181,12 @@ export function RecentContactsScreen({navigation}: Props = {}) {
                   {item.name}
                 </Text>
                 <View style={styles.cardHeader}>
-                  <Text style={{color: colors.textSecondary, fontSize: 13, flex: 1}}>
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 13,
+                      flex: 1,
+                    }}>
                     Viewed {formatViewedAt(item.lastViewedAt)}
                   </Text>
                   {isAuthenticated ? (
@@ -124,7 +195,9 @@ export function RecentContactsScreen({navigation}: Props = {}) {
                       accessibilityLabel="More options"
                       testID={`recent-menu-${item.providerId}`}
                       onPress={() =>
-                        setMenuFor(menuFor === item.providerId ? null : item.providerId)
+                        setMenuFor(
+                          menuFor === item.providerId ? null : item.providerId,
+                        )
                       }
                       hitSlop={8}
                       style={styles.menuBtn}>
@@ -200,6 +273,28 @@ export function RecentContactsScreen({navigation}: Props = {}) {
                     </Text>
                   </Pressable>
                 ) : null}
+                {isAuthenticated && !sharing ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Share Location"
+                    testID={`share-location-${item.providerId}`}
+                    onPress={() => {
+                      setShareDuration(30);
+                      setShareTarget(item);
+                    }}
+                    style={[
+                      styles.reviewBtn,
+                      {
+                        borderColor: colors.brandDeepBlue,
+                        minHeight: tokens.touch.minTouch,
+                      },
+                    ]}>
+                    <Text
+                      style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                      Share Location
+                    </Text>
+                  </Pressable>
+                ) : null}
                 {canReview ? (
                   <Pressable
                     accessibilityRole="button"
@@ -255,17 +350,111 @@ export function RecentContactsScreen({navigation}: Props = {}) {
           onClose={() => setReportTarget(null)}
         />
       ) : null}
+
+      <Modal
+        visible={shareTarget != null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShareTarget(null)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[styles.modalCard, {backgroundColor: colors.surface}]}
+            testID="recent-share-duration-modal">
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '800',
+                fontSize: 18,
+                marginBottom: 8,
+              }}>
+              How long should we share?
+            </Text>
+            <Text style={{color: colors.textSecondary, marginBottom: 16}}>
+              Share a temporary pin with {shareTarget?.name ?? 'the provider'}.
+            </Text>
+            <View style={styles.durationRow}>
+              {SHARE_DURATIONS.map(minutes => {
+                const selected = shareDuration === minutes;
+                return (
+                  <Pressable
+                    key={minutes}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${minutes} minutes`}
+                    testID={`recent-share-duration-${minutes}`}
+                    onPress={() => setShareDuration(minutes)}
+                    style={[
+                      styles.durationChip,
+                      {
+                        borderColor: selected
+                          ? colors.brandDeepBlue
+                          : colors.border,
+                        backgroundColor: selected
+                          ? colors.brandCyan
+                          : colors.surfaceMuted,
+                      },
+                    ]}>
+                    <Text
+                      style={{
+                        color: colors.brandDeepBlue,
+                        fontWeight: '800',
+                      }}>
+                      {minutes}m
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Confirm share location"
+              testID="recent-confirm-share"
+              disabled={shareBusy}
+              onPress={() => {
+                onConfirmShare().catch(() => {});
+              }}
+              style={[
+                styles.primaryBtn,
+                {
+                  backgroundColor: colors.brandDeepBlue,
+                  minHeight: tokens.touch.minTouch,
+                  marginTop: 16,
+                  opacity: shareBusy ? 0.7 : 1,
+                },
+              ]}>
+              {shareBusy ? (
+                <ActivityIndicator color={colors.textOnBrand} />
+              ) : (
+                <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
+                  Share Location
+                </Text>
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+              onPress={() => setShareTarget(null)}
+              style={[styles.cancelBtn, {minHeight: tokens.touch.minTouch}]}>
+              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <LocationShareLinkModal
+        visible={linkModal != null}
+        providerName={linkModal?.providerName ?? ''}
+        shareLink={linkModal?.link ?? ''}
+        testID="recent-share-link-modal"
+        onDone={() => setLinkModal(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  title: {
-    fontWeight: '700',
-    paddingHorizontal: 24,
-    paddingTop: 16,
-  },
   subtitle: {
     paddingHorizontal: 24,
     marginBottom: 12,
@@ -301,5 +490,36 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 32,
     justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 16,
+    padding: 20,
+  },
+  durationRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  durationChip: {
+    borderWidth: 2,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  primaryBtn: {
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
   },
 });
