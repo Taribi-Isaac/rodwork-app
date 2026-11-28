@@ -169,7 +169,10 @@ export function LoginOtpScreen({navigation, route}: Props) {
     setLoading(true);
     try {
       const result = await verifyOtp(phone, code.trim());
-      await login(result.user.phone, result.user.id, result.token);
+      await login(result.user.phone, result.user.id, result.token, {
+        pendingClosure: Boolean(result.pending_closure),
+        closureExpiresAt: result.closure_expires_at ?? null,
+      });
       if (returnTo?.type === 'provider_onboarding') {
         await setRole('provider');
         await startProviderOnboarding();

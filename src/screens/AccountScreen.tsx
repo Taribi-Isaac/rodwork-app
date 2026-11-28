@@ -1,10 +1,28 @@
 import React, {useState} from 'react';
-import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useAuth} from '../contexts/AuthContext';
-import {closeAccount, startProviderOnboarding} from '../lib/api';
+import {
+  cancelAccountClosure,
+  closeAccount,
+  startProviderOnboarding,
+} from '../lib/api';
 import {maskPhone} from '../lib/phone';
 import {useTheme} from '../theme/ThemeProvider';
+
+const CLOSE_REASONS = [
+  'No longer needed',
+  'Privacy concerns',
+  'Bad experience',
+  'Other',
+] as const;
 
 export function AccountScreen() {
   const {colors, tokens, mode, toggleTheme} = useTheme();
@@ -15,6 +33,9 @@ export function AccountScreen() {
     logout,
     currentRole,
     setRole,
+    pendingClosure,
+    closureExpiresAt,
+    clearPendingClosure,
   } = useAuth();
   const navigation = useNavigation();
   const [roleBusy, setRoleBusy] = useState(false);
@@ -22,6 +43,10 @@ export function AccountScreen() {
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  const [selectedReason, setSelectedReason] = useState<string | null>(null);
+  const [otherReason, setOtherReason] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   const onLogin = () => {
     navigation.getParent()?.navigate('Auth' as never, {
@@ -58,21 +83,53 @@ export function AccountScreen() {
     }
   };
 
+  const resolvedReason = (): string | null => {
+    if (!selectedReason) {
+      return null;
+    }
+    if (selectedReason === 'Other') {
+      const trimmed = otherReason.trim();
+      return trimmed.length >= 2 ? trimmed : null;
+    }
+    return selectedReason;
+  };
+
   const onConfirmCloseAccount = async () => {
+    const reason = resolvedReason();
+    if (!reason) {
+      setCloseError('Please choose a reason.');
+      return;
+    }
     setCloseError(null);
     setCloseBusy(true);
     try {
-      const result = await closeAccount();
+      const result = await closeAccount(reason);
       if (!result.ok) {
         setCloseError(result.error.message);
         return;
       }
       setCloseOpen(false);
+      setToast('Your account will be closed in 30 days.');
       await logout();
     } catch {
       setCloseError('Could not close your account. Try again.');
     } finally {
       setCloseBusy(false);
+    }
+  };
+
+  const onCancelClosure = async () => {
+    setCancelBusy(true);
+    try {
+      const result = await cancelAccountClosure();
+      if (!result.ok) {
+        setRoleError(result.error.message);
+        return;
+      }
+      clearPendingClosure();
+      setToast('Account closure cancelled.');
+    } finally {
+      setCancelBusy(false);
     }
   };
 
@@ -83,22 +140,62 @@ export function AccountScreen() {
         : 'Become a Provider'
       : 'Switch to Customer Mode';
 
+  const closureDateLabel = closureExpiresAt
+    ? new Date(closureExpiresAt).toLocaleDateString()
+    : 'soon';
+
   return (
     <View
       style={[styles.root, {backgroundColor: colors.surface}]}
       testID="screen-Account">
+      {toast ? (
+        <Text
+          style={{color: colors.success, marginBottom: 12}}
+          testID="account-toast">
+          {toast}
+        </Text>
+      ) : null}
+
       {isLoading ? (
         <Text style={{color: colors.textSecondary, marginBottom: 24}}>
           Checking your session…
         </Text>
       ) : isAuthenticated ? (
         <View style={{marginBottom: 24}} testID="account-logged-in">
+          {pendingClosure ? (
+            <View
+              style={[
+                styles.banner,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.warning,
+                },
+              ]}
+              testID="pending-closure-banner">
+              <Text style={{color: colors.textPrimary, fontWeight: '700'}}>
+                Your account is scheduled for closure on {closureDateLabel}.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel Closure"
+                testID="cancel-closure-button"
+                disabled={cancelBusy}
+                onPress={() => {
+                  onCancelClosure().catch(() => {});
+                }}
+                style={{marginTop: 8}}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                  {cancelBusy ? 'Cancelling…' : 'Cancel Closure'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Text style={{color: colors.textPrimary, marginBottom: 8}}>
             Signed in{phone ? ` as ${maskPhone(phone)}` : ''}
           </Text>
           <Text style={{color: colors.textSecondary, marginBottom: 12}}>
-            Mode:{' '}
-            {currentRole === 'provider' ? 'Provider' : 'Customer'}
+            Mode: {currentRole === 'provider' ? 'Provider' : 'Customer'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -123,26 +220,31 @@ export function AccountScreen() {
             </Text>
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close Account"
-            testID="account-close"
-            onPress={() => {
-              setCloseError(null);
-              setCloseOpen(true);
-            }}
-            style={[
-              styles.closeBtn,
-              {
-                borderColor: colors.danger,
-                minHeight: tokens.touch.minTouch,
-                marginTop: 12,
-              },
-            ]}>
-            <Text style={{color: colors.danger, fontWeight: '700', fontSize: 16}}>
-              Close Account
-            </Text>
-          </Pressable>
+          {!pendingClosure ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close Account"
+              testID="account-close"
+              onPress={() => {
+                setCloseError(null);
+                setSelectedReason(null);
+                setOtherReason('');
+                setCloseOpen(true);
+              }}
+              style={[
+                styles.closeBtn,
+                {
+                  borderColor: colors.danger,
+                  minHeight: tokens.touch.minTouch,
+                  marginTop: 12,
+                },
+              ]}>
+              <Text
+                style={{color: colors.danger, fontWeight: '700', fontSize: 16}}>
+                Close Account
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : (
         <View style={{marginBottom: 24}} testID="account-logged-out">
@@ -184,35 +286,34 @@ export function AccountScreen() {
           styles.roleBtn,
           {
             borderColor: colors.brandDeepBlue,
-            backgroundColor: colors.surfaceMuted,
             minHeight: tokens.touch.minTouch,
             opacity: roleBusy ? 0.6 : 1,
             marginBottom: 16,
           },
-        ]}
-        testID="account-role-switch">
+        ]}>
         <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
           {roleButtonLabel}
         </Text>
       </Pressable>
       {roleError ? (
-        <Text style={{color: colors.danger, marginBottom: 16}}>{roleError}</Text>
+        <Text style={{color: colors.danger, marginBottom: 12}}>{roleError}</Text>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Switch to ${mode === 'light' ? 'dark' : 'light'} theme`}
+        accessibilityLabel={
+          mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+        }
         onPress={toggleTheme}
         style={[
           styles.themeBtn,
           {
             borderColor: colors.border,
-            backgroundColor: colors.surfaceMuted,
             minHeight: tokens.touch.minTouch,
           },
         ]}>
         <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
-          Theme: {mode === 'light' ? 'Light' : 'Dark'} (tap to switch)
+          {mode === 'dark' ? 'Light theme' : 'Dark theme'}
         </Text>
       </Pressable>
 
@@ -241,18 +342,66 @@ export function AccountScreen() {
               }}>
               Close your account?
             </Text>
-            <Text style={{color: colors.textSecondary, marginBottom: 16}}>
-              This permanently closes your Rodwork account. You will be signed
-              out on this device.
+            <Text style={{color: colors.textSecondary, marginBottom: 12}}>
+              Your account will be permanently closed in 30 days. You can log
+              back in anytime to cancel.
             </Text>
+
+            {CLOSE_REASONS.map(reason => (
+              <Pressable
+                key={reason}
+                accessibilityRole="button"
+                accessibilityLabel={reason}
+                testID={`close-reason-${reason}`}
+                onPress={() => setSelectedReason(reason)}
+                style={[
+                  styles.reasonRow,
+                  {
+                    borderColor:
+                      selectedReason === reason
+                        ? colors.brandDeepBlue
+                        : colors.border,
+                    backgroundColor:
+                      selectedReason === reason
+                        ? colors.brandDeepBlueLight
+                        : colors.surface,
+                  },
+                ]}>
+                <Text style={{color: colors.textPrimary, fontWeight: '600'}}>
+                  {reason}
+                </Text>
+              </Pressable>
+            ))}
+
+            {selectedReason === 'Other' ? (
+              <TextInput
+                testID="close-reason-other"
+                value={otherReason}
+                onChangeText={setOtherReason}
+                placeholder="Tell us more"
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.otherInput,
+                  {
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                    marginTop: 8,
+                  },
+                ]}
+              />
+            ) : null}
+
             {closeError ? (
-              <Text style={{color: colors.danger, marginBottom: 12}}>
+              <Text style={{color: colors.danger, marginVertical: 12}}>
                 {closeError}
               </Text>
-            ) : null}
+            ) : (
+              <View style={{height: 12}} />
+            )}
+
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Confirm close account"
+              accessibilityLabel="Confirm Closure"
               testID="account-close-confirm"
               disabled={closeBusy}
               onPress={() => {
@@ -273,12 +422,12 @@ export function AccountScreen() {
                   fontWeight: '700',
                   fontSize: 16,
                 }}>
-                {closeBusy ? 'Closing…' : 'Yes, close account'}
+                {closeBusy ? 'Closing…' : 'Confirm Closure'}
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel close account"
+              accessibilityLabel="Cancel"
               disabled={closeBusy}
               onPress={() => setCloseOpen(false)}
               style={[
@@ -301,7 +450,6 @@ export function AccountScreen() {
 
 const styles = StyleSheet.create({
   root: {flex: 1, padding: 24},
-  title: {fontWeight: '700', marginBottom: 8},
   actionBtn: {
     borderRadius: 12,
     alignItems: 'center',
@@ -325,6 +473,25 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     justifyContent: 'center',
+  },
+  banner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  reasonRow: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+  },
+  otherInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 44,
   },
   modalBackdrop: {
     flex: 1,

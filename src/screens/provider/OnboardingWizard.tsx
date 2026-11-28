@@ -68,6 +68,7 @@ export function OnboardingWizard({snapshot, onUpdated}: Props) {
   const [email, setEmail] = useState('');
   const [emailToken, setEmailToken] = useState('');
   const [emailSent, setEmailSent] = useState(false);
+  const [showEmailStep, setShowEmailStep] = useState(false);
 
   const stepIndex = progressIndex(snapshot.state);
   const nextHint = useMemo(() => {
@@ -305,10 +306,38 @@ export function OnboardingWizard({snapshot, onUpdated}: Props) {
         </StepCard>
       ) : null}
 
-      {snapshot.state === 'details_submitted' ? (
+      {snapshot.state === 'details_submitted' && !showEmailStep ? (
+        <StepCard
+          title="Go live"
+          body="Customers near you will be able to find your profile. Verify your email within 7 days to keep it active."
+          colors={colors}
+          tokens={tokens}>
+          <PrimaryButton
+            label="Go Live"
+            onPress={onGoLive}
+            busy={busy}
+            colors={colors}
+            tokens={tokens}
+            testID="onboarding-go-live"
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Verify Email Now"
+            testID="onboarding-verify-email-now"
+            disabled={busy}
+            onPress={() => setShowEmailStep(true)}
+            style={{marginTop: 12, minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+            <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
+              Verify Email Now
+            </Text>
+          </Pressable>
+        </StepCard>
+      ) : null}
+
+      {snapshot.state === 'details_submitted' && showEmailStep ? (
         <StepCard
           title="Add a recovery email"
-          body="If you lose access to your phone, this email helps you recover your account."
+          body="If you lose access to your phone, this email helps you recover your account. You can also skip and verify within 7 days after going live."
           colors={colors}
           tokens={tokens}>
           <Text style={[styles.label, {color: colors.textSecondary}]}>
@@ -376,6 +405,22 @@ export function OnboardingWizard({snapshot, onUpdated}: Props) {
               />
             </>
           ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Skip for Now"
+            testID="onboarding-skip-email"
+            disabled={busy}
+            onPress={() => setShowEmailStep(false)}
+            style={{
+              marginTop: 12,
+              minHeight: tokens.touch.minTouch,
+              justifyContent: 'center',
+            }}>
+            <Text style={{color: colors.textSecondary, fontWeight: '600'}}>
+              Skip for Now
+            </Text>
+          </Pressable>
         </StepCard>
       ) : null}
 

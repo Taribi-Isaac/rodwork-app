@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -21,13 +22,16 @@ import {
 import {PremiumBadge} from '../../components/PremiumBadge';
 import {useAuth} from '../../contexts/AuthContext';
 import {
+  advanceProviderOnboardingStep,
   fetchProviderActiveShares,
   fetchProviderPromotions,
   getProviderAvailability,
   getProviderOnboardingState,
+  requestProviderRecoveryEmail,
   startProviderOnboarding,
   trackLocationShare,
   updateAvailability,
+  verifyProviderRecoveryEmail,
   type ProviderActiveShare,
   type ProviderAvailabilityResponse,
   type ProviderOnboardingSnapshot,
@@ -68,6 +72,12 @@ export function ProviderHomeScreen() {
   const [openingShareToken, setOpeningShareToken] = useState<string | null>(
     null,
   );
+  const [emailVerifyOpen, setEmailVerifyOpen] = useState(false);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const pingRef = useRef<LocationPingController | null>(null);
   const shareDesiredRef = useRef(false);
 
@@ -414,6 +424,175 @@ export function ProviderHomeScreen() {
           </View>
         </View>
 
+        {(() => {
+          const deadline = snapshot?.profile?.recovery_email_required_by;
+          if (!deadline) {
+            return null;
+          }
+          const ms = Date.parse(deadline) - Date.now();
+          const daysLeft = Math.max(0, Math.ceil(ms / (24 * 60 * 60 * 1000)));
+          return (
+            <View
+              style={[
+                styles.emailBanner,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.warning,
+                },
+              ]}
+              testID="recovery-email-deadline-banner">
+              <Text style={{color: colors.textPrimary, fontWeight: '700'}}>
+                Verify your email within {daysLeft} day
+                {daysLeft === 1 ? '' : 's'} to keep your profile active.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Verify Now"
+                testID="recovery-email-verify-now"
+                onPress={() => {
+                  setEmailError(null);
+                  setEmailVerifyOpen(true);
+                }}
+                style={{marginTop: 8}}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                  Verify Now
+                </Text>
+              </Pressable>
+              {emailVerifyOpen ? (
+                <View style={{marginTop: 12, gap: 8}}>
+                  <TextInput
+                    testID="home-recovery-email"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={emailDraft}
+                    onChangeText={setEmailDraft}
+                    placeholder="you@example.com"
+                    placeholderTextColor={colors.textSecondary}
+                    style={[
+                      styles.emailInput,
+                      {
+                        borderColor: colors.border,
+                        color: colors.textPrimary,
+                        backgroundColor: colors.surface,
+                      },
+                    ]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Send verification code"
+                    disabled={emailBusy}
+                    onPress={() => {
+                      (async () => {
+                        setEmailBusy(true);
+                        setEmailError(null);
+                        try {
+                          const sent = await requestProviderRecoveryEmail(
+                            emailDraft.trim(),
+                          );
+                          if (!sent.ok) {
+                            setEmailError(sent.error.message);
+                            return;
+                          }
+                          setEmailSent(true);
+                        } finally {
+                          setEmailBusy(false);
+                        }
+                      })().catch(() => {});
+                    }}
+                    style={[
+                      styles.btn,
+                      {
+                        backgroundColor: colors.brandDeepBlue,
+                        minHeight: tokens.touch.minTouch,
+                        opacity: emailBusy ? 0.7 : 1,
+                      },
+                    ]}>
+                    <Text
+                      style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                      {emailSent ? 'Resend code' : 'Send code'}
+                    </Text>
+                  </Pressable>
+                  {emailSent ? (
+                    <>
+                      <TextInput
+                        testID="home-recovery-email-code"
+                        value={emailCode}
+                        onChangeText={text =>
+                          setEmailCode(text.replace(/\D/g, '').slice(0, 6))
+                        }
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        placeholder="••••••"
+                        placeholderTextColor={colors.textSecondary}
+                        style={[
+                          styles.emailInput,
+                          {
+                            borderColor: colors.border,
+                            color: colors.textPrimary,
+                            backgroundColor: colors.surface,
+                          },
+                        ]}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Confirm email code"
+                        disabled={emailBusy || emailCode.length !== 6}
+                        onPress={() => {
+                          (async () => {
+                            setEmailBusy(true);
+                            setEmailError(null);
+                            try {
+                              const verified =
+                                await verifyProviderRecoveryEmail(emailCode);
+                              if (!verified.ok) {
+                                setEmailError(verified.error.message);
+                                return;
+                              }
+                              const stepped =
+                                await advanceProviderOnboardingStep(
+                                  'recovery_email_verified',
+                                );
+                              if (!stepped.ok) {
+                                setEmailError(stepped.error.message);
+                                return;
+                              }
+                              setSnapshot(stepped.data);
+                              setEmailVerifyOpen(false);
+                              setEmailSent(false);
+                              setEmailCode('');
+                            } finally {
+                              setEmailBusy(false);
+                            }
+                          })().catch(() => {});
+                        }}
+                        style={[
+                          styles.btn,
+                          {
+                            backgroundColor: colors.brandDeepBlue,
+                            minHeight: tokens.touch.minTouch,
+                            opacity:
+                              emailBusy || emailCode.length !== 6 ? 0.6 : 1,
+                          },
+                        ]}>
+                        <Text
+                          style={{
+                            color: colors.textOnBrand,
+                            fontWeight: '700',
+                          }}>
+                          Confirm
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                  {emailError ? (
+                    <Text style={{color: colors.danger}}>{emailError}</Text>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          );
+        })()}
+
         {activeShares.length > 0 ? (
           <View style={{gap: 12, marginBottom: 20}} testID="active-shares-list">
             {activeShares.map(share => (
@@ -677,6 +856,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   title: {fontWeight: '700', marginBottom: 16},
+  emailBanner: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+  },
+  emailInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    minHeight: 48,
+  },
   statusCard: {
     borderWidth: 1,
     borderRadius: 20,

@@ -11,6 +11,7 @@ import {setBearerToken} from '../lib/api';
 import {clearToken, getToken, hasToken, saveToken} from '../lib/secureToken';
 
 const ROLE_KEY = 'rodwork.currentRole';
+const CLOSURE_KEY = 'rodwork.pendingClosure';
 
 export type AppRole = 'customer' | 'provider';
 
@@ -20,14 +21,22 @@ export type AuthState = {
   phone?: string;
   userId?: number;
   currentRole: AppRole;
+  pendingClosure: boolean;
+  closureExpiresAt?: string | null;
 };
 
 type AuthContextValue = AuthState & {
-  login: (phone: string, userId: number, token: string) => Promise<void>;
+  login: (
+    phone: string,
+    userId: number,
+    token: string,
+    options?: {pendingClosure?: boolean; closureExpiresAt?: string | null},
+  ) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   toggleRole: () => Promise<void>;
   setRole: (role: AppRole) => Promise<void>;
+  clearPendingClosure: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -46,6 +55,10 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   const [phone, setPhone] = useState<string | undefined>();
   const [userId, setUserId] = useState<number | undefined>();
   const [currentRole, setCurrentRole] = useState<AppRole>('customer');
+  const [pendingClosure, setPendingClosure] = useState(false);
+  const [closureExpiresAt, setClosureExpiresAt] = useState<string | null>(
+    null,
+  );
 
   const refreshSession = useCallback(async () => {
     const present = await hasToken();
@@ -54,12 +67,27 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       setIsAuthenticated(false);
       setPhone(undefined);
       setUserId(undefined);
+      setPendingClosure(false);
+      setClosureExpiresAt(null);
       setIsLoading(false);
       return;
     }
     const token = await getToken();
     setBearerToken(token);
     setIsAuthenticated(Boolean(token));
+    try {
+      const raw = await AsyncStorage.getItem(CLOSURE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          pending?: boolean;
+          expiresAt?: string | null;
+        };
+        setPendingClosure(Boolean(parsed.pending));
+        setClosureExpiresAt(parsed.expiresAt ?? null);
+      }
+    } catch {
+      // Ignore corrupt closure cache.
+    }
     setIsLoading(false);
   }, []);
 
@@ -87,12 +115,29 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   }, [refreshSession]);
 
   const login = useCallback(
-    async (nextPhone: string, nextUserId: number, token: string) => {
+    async (
+      nextPhone: string,
+      nextUserId: number,
+      token: string,
+      options?: {pendingClosure?: boolean; closureExpiresAt?: string | null},
+    ) => {
       await saveToken(token);
       setBearerToken(token);
       setPhone(nextPhone);
       setUserId(nextUserId);
       setIsAuthenticated(true);
+      const pending = Boolean(options?.pendingClosure);
+      const expires = options?.closureExpiresAt ?? null;
+      setPendingClosure(pending);
+      setClosureExpiresAt(expires);
+      try {
+        await AsyncStorage.setItem(
+          CLOSURE_KEY,
+          JSON.stringify({pending, expiresAt: expires}),
+        );
+      } catch {
+        // Best-effort.
+      }
     },
     [],
   );
@@ -103,6 +148,19 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setPhone(undefined);
     setUserId(undefined);
     setIsAuthenticated(false);
+    setPendingClosure(false);
+    setClosureExpiresAt(null);
+    try {
+      await AsyncStorage.removeItem(CLOSURE_KEY);
+    } catch {
+      // Ignore.
+    }
+  }, []);
+
+  const clearPendingClosure = useCallback(() => {
+    setPendingClosure(false);
+    setClosureExpiresAt(null);
+    AsyncStorage.removeItem(CLOSURE_KEY).catch(() => {});
   }, []);
 
   const setRole = useCallback(async (role: AppRole) => {
@@ -123,11 +181,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       phone,
       userId,
       currentRole,
+      pendingClosure,
+      closureExpiresAt,
       login,
       logout,
       refreshSession,
       toggleRole,
       setRole,
+      clearPendingClosure,
     }),
     [
       isAuthenticated,
@@ -135,11 +196,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       phone,
       userId,
       currentRole,
+      pendingClosure,
+      closureExpiresAt,
       login,
       logout,
       refreshSession,
       toggleRole,
       setRole,
+      clearPendingClosure,
     ],
   );
 

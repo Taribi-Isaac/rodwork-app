@@ -370,6 +370,8 @@ export type OtpVerifyResponse = {
     phone: string;
     account_status: string;
   };
+  pending_closure?: boolean;
+  closure_expires_at?: string | null;
 };
 
 function parseRetryAfter(response: Response): number {
@@ -543,6 +545,14 @@ export async function verifyOtp(
       phone: String(data.user.phone ?? phone),
       account_status: String(data.user.account_status ?? 'active'),
     },
+    pending_closure: Boolean(
+      (data as {pending_closure?: unknown}).pending_closure,
+    ),
+    closure_expires_at:
+      typeof (data as {closure_expires_at?: unknown}).closure_expires_at ===
+      'string'
+        ? (data as {closure_expires_at: string}).closure_expires_at
+        : null,
   };
 }
 
@@ -616,11 +626,23 @@ export async function fetchRecentContacts(
 }
 
 export async function closeAccount(
-  reason?: string,
-): Promise<ApiResult<{success: boolean}>> {
-  return apiRequest<{success: boolean}>('/api/account/close', {
+  reason: string,
+): Promise<ApiResult<{success: boolean; expires_at?: string}>> {
+  return apiRequest<{success: boolean; expires_at?: string}>(
+    '/api/account/close',
+    {
+      method: 'POST',
+      body: JSON.stringify({reason}),
+    },
+  );
+}
+
+export async function cancelAccountClosure(): Promise<
+  ApiResult<{success: boolean}>
+> {
+  return apiRequest<{success: boolean}>('/api/account/cancel-closure', {
     method: 'POST',
-    body: JSON.stringify(reason ? {reason} : {}),
+    body: JSON.stringify({}),
   });
 }
 
@@ -836,6 +858,7 @@ export type ProviderOnboardingProfile = {
   is_discoverable: boolean;
   is_premium?: boolean;
   premium_expires_at?: string | null;
+  recovery_email_required_by?: string | null;
   profile_photo_url?: string | null;
   business_photo_url?: string | null;
 };
