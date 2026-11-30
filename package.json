@@ -9,7 +9,8 @@
     "start": "react-native start",
     "test": "jest",
     "adb:reverse": "adb reverse tcp:8000 tcp:8000 && adb reverse tcp:8081 tcp:8081",
-    "android:device": "npm run adb:reverse && npm run android"
+    "android:device": "npm run adb:reverse && npm run android",
+    "diagnose:notifications": "adb logcat -d | grep -E 'Firebase|FCM|Messaging|PushBootstrap' | tail -n 50"
   },
   "dependencies": {
     "@dev-amirzubair/react-native-voice": "^1.0.4",
