@@ -867,6 +867,7 @@ export type ProviderOnboardingProfile = {
   profile_photo_url?: string | null;
   business_photo_url?: string | null;
   portfolio_image_urls?: string[];
+  service_category_ids?: number[];
 };
 
 export type EditableProviderProfile = {
@@ -883,6 +884,7 @@ export type EditableProviderProfile = {
   business_photo_url: string | null;
   portfolio_images: string[];
   portfolio_image_urls: string[];
+  service_category_ids?: number[];
 };
 
 export type Plan = {
@@ -1064,6 +1066,7 @@ export async function updateProviderProfile(input: {
   business_name?: string | null;
   recovery_email?: string | null;
   bio?: string | null;
+  service_category_ids?: number[];
 }): Promise<
   ApiResult<{
     profile: EditableProviderProfile;

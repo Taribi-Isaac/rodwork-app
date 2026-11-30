@@ -11,6 +11,7 @@ import {ThemeProvider, useTheme} from './src/theme/ThemeProvider';
 import {ErrorBoundary} from './src/components/ErrorBoundary';
 import {PhotoSplash} from './src/components/PhotoSplash';
 import {AuthProvider} from './src/contexts/AuthContext';
+import {LocationProvider} from './src/contexts/LocationContext';
 import {PushBootstrap} from './src/components/PushBootstrap';
 import {AppToast} from './src/components/AppToast';
 import {PAYSTACK_PUBLIC_KEY} from './src/config/paystack';
@@ -36,19 +37,21 @@ function App() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
-            <PaystackProvider publicKey={PAYSTACK_PUBLIC_KEY} currency="NGN">
-              <ErrorBoundary>
-                <AppStatusBar />
-                <PushBootstrap />
-                <View style={styles.fill}>
-                  <RootNavigator />
-                  {!splashDone ? (
-                    <PhotoSplash onReady={onSplashReady} />
-                  ) : null}
-                </View>
-                <AppToast />
-              </ErrorBoundary>
-            </PaystackProvider>
+            <LocationProvider>
+              <PaystackProvider publicKey={PAYSTACK_PUBLIC_KEY} currency="NGN">
+                <ErrorBoundary>
+                  <AppStatusBar />
+                  <PushBootstrap />
+                  <View style={styles.fill}>
+                    <RootNavigator />
+                    {!splashDone ? (
+                      <PhotoSplash onReady={onSplashReady} />
+                    ) : null}
+                  </View>
+                  <AppToast />
+                </ErrorBoundary>
+              </PaystackProvider>
+            </LocationProvider>
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>

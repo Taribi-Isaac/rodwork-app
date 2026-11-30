@@ -95,7 +95,7 @@ export function ProviderProfileScreen() {
 
   const categoryName = (id: number | null) => {
     if (id == null) {
-      return 'All services';
+      return 'Service unset';
     }
     return categories.find(c => c.id === id)?.name ?? `Service #${id}`;
   };
@@ -370,7 +370,7 @@ export function ProviderProfileScreen() {
         </Text>
         {serviceIds.length === 0 ? (
           <Text style={{color: colors.textSecondary, marginBottom: 12}}>
-            No services linked yet. Coverage can cover all services for now.
+            No services linked yet. Edit your profile to choose 1–5 services.
           </Text>
         ) : (
           serviceIds.map(id => (

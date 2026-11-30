@@ -13,6 +13,7 @@ import {useTheme} from '../theme/ThemeProvider';
 import {lookupNigerianCity} from '../data/nigerianCities';
 import {
   getCurrentLocation,
+  isLocationError,
   requestLocationPermission,
 } from '../lib/location';
 import type {SearchArea} from '../lib/searchArea';
@@ -71,8 +72,12 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
       });
       setBusy(false);
       setAreaText('');
-    } catch {
-      setPermissionDenied(true);
+    } catch (err) {
+      // Classified LocationError (permission_denied / timeout / unavailable)
+      // → fall back to typing an area.
+      if (!isLocationError(err) || err.code) {
+        setPermissionDenied(true);
+      }
       setBusy(false);
     }
   };

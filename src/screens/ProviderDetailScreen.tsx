@@ -224,9 +224,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
               <Text style={{color: colors.textSecondary}}>Loading services…</Text>
             ) : (detail?.services?.length ?? 0) === 0 ? (
               <Text style={{color: colors.textSecondary}}>
-                {detail?.coverage_summary?.covers_all_services
-                  ? 'Covers all service categories in their area.'
-                  : 'Service categories will appear here when listed.'}
+                Service categories will appear here when listed.
               </Text>
             ) : (
               <View style={styles.chips}>

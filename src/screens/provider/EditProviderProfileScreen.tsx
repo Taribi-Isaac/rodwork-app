@@ -13,6 +13,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {launchImageLibrary} from 'react-native-image-picker';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {ServiceMultiSelect} from '../../components/ServiceMultiSelect';
 import {
   deletePortfolioImage,
   getEditableProviderProfile,
@@ -41,6 +42,7 @@ export function EditProviderProfileScreen({navigation}: Props) {
   const [businessName, setBusinessName] = useState('');
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [bio, setBio] = useState('');
+  const [serviceIds, setServiceIds] = useState<number[]>([]);
   const [portfolioUrls, setPortfolioUrls] = useState<string[]>([]);
 
   const load = useCallback(async () => {
@@ -57,6 +59,7 @@ export function EditProviderProfileScreen({navigation}: Props) {
       setBusinessName(p.business_name ?? '');
       setRecoveryEmail(p.recovery_email ?? '');
       setBio(p.bio ?? '');
+      setServiceIds(p.service_category_ids ?? []);
       setPortfolioUrls(p.portfolio_image_urls ?? []);
     } finally {
       setLoading(false);
@@ -87,6 +90,14 @@ export function EditProviderProfileScreen({navigation}: Props) {
       showError('Business name is required for business profiles.');
       return;
     }
+    if (serviceIds.length < 1) {
+      showError('Select at least one service you offer.');
+      return;
+    }
+    if (serviceIds.length > 5) {
+      showError('You can offer at most 5 services.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -95,11 +106,13 @@ export function EditProviderProfileScreen({navigation}: Props) {
         business_name?: string | null;
         recovery_email?: string | null;
         bio?: string | null;
+        service_category_ids: number[];
       } = {
         display_name: trimmed,
         bio: bio.trim() === '' ? null : bio.trim(),
         recovery_email:
           recoveryEmail.trim() === '' ? null : recoveryEmail.trim(),
+        service_category_ids: serviceIds,
       };
       if (isBusiness) {
         payload.business_name = businessName.trim();
@@ -313,6 +326,15 @@ export function EditProviderProfileScreen({navigation}: Props) {
               backgroundColor: colors.surfaceMuted,
             },
           ]}
+        />
+
+        <Text style={[styles.label, {color: colors.textSecondary}]}>
+          Services
+        </Text>
+        <ServiceMultiSelect
+          selectedIds={serviceIds}
+          onChange={setServiceIds}
+          testID="edit-services"
         />
 
         <Text

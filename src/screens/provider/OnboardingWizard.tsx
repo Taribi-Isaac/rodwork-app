@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {ONBOARDING_LABELS} from '../../config/labels';
+import {ServiceMultiSelect} from '../../components/ServiceMultiSelect';
 import {
   advanceProviderOnboardingStep,
   requestOtp,
@@ -70,6 +71,7 @@ export function OnboardingWizard({
     'individual',
   );
   const [isMobile, setIsMobile] = useState(true);
+  const [serviceIds, setServiceIds] = useState<number[]>([]);
 
   const [email, setEmail] = useState('');
   const [emailToken, setEmailToken] = useState('');
@@ -143,10 +145,17 @@ export function OnboardingWizard({
       if (name.length < 2) {
         throw new Error('Enter the name customers will see.');
       }
+      if (serviceIds.length < 1) {
+        throw new Error('Select at least one service you offer.');
+      }
+      if (serviceIds.length > 5) {
+        throw new Error('You can offer at most 5 services.');
+      }
       const result = await advanceProviderOnboardingStep('details_submitted', {
         display_name: name,
         profile_type: profileType,
         is_mobile: isMobile,
+        service_category_ids: serviceIds,
       });
       applyResult(result);
     });
@@ -302,6 +311,15 @@ export function OnboardingWizard({
               colors={colors}
             />
           </View>
+
+          <Text style={[styles.label, {color: colors.textSecondary}]}>
+            Services
+          </Text>
+          <ServiceMultiSelect
+            selectedIds={serviceIds}
+            onChange={setServiceIds}
+            testID="onboarding-services"
+          />
 
           <PrimaryButton
             label="Save details"

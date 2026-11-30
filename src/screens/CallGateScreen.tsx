@@ -29,12 +29,12 @@ import {
   reportHandoffOutcome,
 } from '../lib/api';
 import {detectOutcome} from '../lib/handoffOutcome';
+import {useLocationContext} from '../contexts/LocationContext';
 import {
-  cacheGpsLocation,
   getCurrentLocation,
-  loadCachedSearchLocation,
+  isLocationError,
+  locationErrorBody,
   requestLocationPermission,
-  setManualLocation,
   type SearchLocation,
 } from '../lib/location';
 import {savePendingReview} from '../lib/pendingReview';
@@ -90,6 +90,11 @@ export function CallGateScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
   const {
+    location: sharedLocation,
+    isHydrating: locationHydrating,
+    setLocation: setSharedLocation,
+  } = useLocationContext();
+  const {
     providerId,
     providerName,
     approximate_distance_km,
@@ -119,22 +124,16 @@ export function CallGateScreen({navigation, route}: Props) {
   );
 
   useEffect(() => {
-    let cancelled = false;
-    loadCachedSearchLocation().then(loc => {
-      if (cancelled) {
-        return;
-      }
-      if (loc) {
-        setLocation(loc);
-        setPhase('ready');
-      } else {
-        setPhase('need_location');
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (locationHydrating) {
+      return;
+    }
+    if (sharedLocation) {
+      setLocation(sharedLocation);
+      setPhase('ready');
+      return;
+    }
+    setPhase('need_location');
+  }, [locationHydrating, sharedLocation]);
 
   const goAuth = () => {
     navigation.getParent()?.getParent()?.navigate('Auth', {
@@ -156,14 +155,19 @@ export function CallGateScreen({navigation, route}: Props) {
     let coords;
     try {
       coords = await getCurrentLocation();
-    } catch {
-      setErrorMessage(
-        "We couldn't get your location. Choose an area instead.",
-      );
+    } catch (err) {
+      const code = isLocationError(err) ? err.code : 'unavailable';
+      setErrorMessage(locationErrorBody(code));
       setPickerOpen(true);
       return;
     }
-    const loc = await cacheGpsLocation(coords);
+    const loc: SearchLocation = {
+      lat: coords.lat,
+      lng: coords.lng,
+      source: 'gps',
+      areaLabel: 'your current location',
+    };
+    await setSharedLocation(loc);
     setLocation(loc);
     setPhase('ready');
   };
@@ -173,13 +177,14 @@ export function CallGateScreen({navigation, route}: Props) {
     lng: number;
     areaLabel: string;
   }) => {
-    await setManualLocation(selected);
-    setLocation({
+    const loc: SearchLocation = {
       lat: selected.lat,
       lng: selected.lng,
       source: 'manual',
       areaLabel: selected.areaLabel,
-    });
+    };
+    await setSharedLocation(loc);
+    setLocation(loc);
     setPickerOpen(false);
     setPhase('ready');
     setErrorMessage(null);

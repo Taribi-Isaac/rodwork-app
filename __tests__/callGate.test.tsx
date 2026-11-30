@@ -8,6 +8,7 @@ import {Linking, Text} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {ThemeProvider} from '../src/theme/ThemeProvider';
 import {AuthProvider, useAuth} from '../src/contexts/AuthContext';
+import {LocationProvider} from '../src/contexts/LocationContext';
 import {CallGateScreen} from '../src/screens/CallGateScreen';
 import {clearToken} from '../src/lib/secureToken';
 import * as api from '../src/lib/api';
@@ -69,7 +70,9 @@ function wrap(node: React.ReactElement) {
   return (
     <NavigationContainer>
       <ThemeProvider>
-        <AuthProvider>{node}</AuthProvider>
+        <AuthProvider>
+          <LocationProvider>{node}</LocationProvider>
+        </AuthProvider>
       </ThemeProvider>
     </NavigationContainer>
   );

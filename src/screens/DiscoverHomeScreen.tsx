@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,13 +27,12 @@ import {
 import {buildCityLookupMap} from '../data/nigerianCities';
 import {useTaxonomy} from '../hooks/useTaxonomy';
 import {useVoiceSearch} from '../hooks/useVoiceSearch';
+import {useLocationContext} from '../contexts/LocationContext';
 import {searchByVoice} from '../lib/api';
 import {
-  cacheGpsLocation,
   getCurrentLocation,
-  loadCachedSearchLocation,
+  isLocationError,
   requestLocationPermission,
-  setManualLocation,
   type SearchLocation,
 } from '../lib/location';
 import type {DiscoverStackParamList} from '../navigation/types';
@@ -55,8 +55,12 @@ export function DiscoverHomeScreen({navigation}: Props) {
   const {colors, tokens} = useTheme();
   const {categories: taxonomyCategories, isLoading: taxonomyLoading} =
     useTaxonomy();
+  const {
+    location,
+    isHydrating,
+    setLocation,
+  } = useLocationContext();
   const [query, setQuery] = useState('');
-  const [location, setLocation] = useState<SearchLocation | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
   const [pendingSearch, setPendingSearch] = useState<PendingSearch | null>(
@@ -71,10 +75,6 @@ export function DiscoverHomeScreen({navigation}: Props) {
   >(null);
   const inputRef = useRef<TextInput>(null);
   const voice = useVoiceSearch();
-
-  useEffect(() => {
-    loadCachedSearchLocation().then(setLocation);
-  }, []);
 
   // After listening ends with a transcript, open the preview harness.
   useEffect(() => {
@@ -121,6 +121,10 @@ export function DiscoverHomeScreen({navigation}: Props) {
   );
 
   const beginSearch = (search: PendingSearch) => {
+    if (isHydrating) {
+      setPendingSearch(search);
+      return;
+    }
     if (location) {
       goToResults(location, search);
       return;
@@ -128,6 +132,17 @@ export function DiscoverHomeScreen({navigation}: Props) {
     setPendingSearch(search);
     setPromptOpen(true);
   };
+
+  useEffect(() => {
+    if (isHydrating || !pendingSearch) {
+      return;
+    }
+    if (location) {
+      goToResults(location, pendingSearch);
+      setPendingSearch(null);
+      setPromptOpen(false);
+    }
+  }, [isHydrating, location, pendingSearch, goToResults]);
 
   const onVoicePress = () => {
     if (voice.isListening) {
@@ -247,21 +262,31 @@ export function DiscoverHomeScreen({navigation}: Props) {
     let coords;
     try {
       coords = await getCurrentLocation();
-    } catch {
+    } catch (err) {
+      if (__DEV__ && isLocationError(err)) {
+        // eslint-disable-next-line no-console
+        console.log('[discover] location failed', err.code, err.diagnostics);
+      }
       setPickerOpen(true);
       return;
     }
-    const loc = await cacheGpsLocation(coords);
-    setLocation(loc);
+    const loc: SearchLocation = {
+      lat: coords.lat,
+      lng: coords.lng,
+      source: 'gps',
+      areaLabel: 'your current location',
+    };
+    await setLocation(loc);
+    const saved = loc;
     if (pendingVoiceTranscript) {
       const transcript = pendingVoiceTranscript;
       setPendingVoiceTranscript(null);
       setShowTranscript(true);
-      await runVoiceIntentSearch(loc, transcript);
+      await runVoiceIntentSearch(saved, transcript);
       return;
     }
     if (pendingSearch) {
-      goToResults(loc, pendingSearch);
+      goToResults(saved, pendingSearch);
       setPendingSearch(null);
     }
   };
@@ -276,14 +301,13 @@ export function DiscoverHomeScreen({navigation}: Props) {
     lng: number;
     areaLabel: string;
   }) => {
-    await setManualLocation(selected);
     const loc: SearchLocation = {
       lat: selected.lat,
       lng: selected.lng,
       source: 'manual',
       areaLabel: selected.areaLabel,
     };
-    setLocation(loc);
+    await setLocation(loc);
     setPickerOpen(false);
     if (pendingVoiceTranscript) {
       const transcript = pendingVoiceTranscript;
@@ -446,18 +470,26 @@ export function DiscoverHomeScreen({navigation}: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Search for providers."
+            accessibilityState={{disabled: isHydrating}}
+            disabled={isHydrating}
             onPress={onSearch}
+            testID="discover-search-button"
             style={[
               styles.searchBtn,
               {
                 backgroundColor: tokens.gradients.primaryButton.solid,
                 minHeight: tokens.touch.minTouch,
+                opacity: isHydrating ? 0.7 : 1,
                 ...tokens.shadow.soft,
               },
             ]}>
-            <Text style={[styles.searchBtnText, {color: colors.textOnBrand}]}>
-              Search
-            </Text>
+            {isHydrating ? (
+              <ActivityIndicator color={colors.textOnBrand} />
+            ) : (
+              <Text style={[styles.searchBtnText, {color: colors.textOnBrand}]}>
+                Search
+              </Text>
+            )}
           </Pressable>
 
           <View
@@ -474,13 +506,24 @@ export function DiscoverHomeScreen({navigation}: Props) {
               📍
             </Text>
             <View style={styles.locationTextWrap}>
-              {areaDisplay ? (
+              {isHydrating ? (
+                <Text
+                  style={{
+                    color: colors.textSecondary,
+                    fontSize: 15,
+                    flexWrap: 'wrap',
+                  }}
+                  testID="location-hydrating">
+                  Getting your location…
+                </Text>
+              ) : areaDisplay ? (
                 <Text
                   style={{
                     color: colors.textPrimary,
                     fontSize: 15,
                     flexWrap: 'wrap',
-                  }}>
+                  }}
+                  testID="location-searching-near">
                   Searching near: {areaDisplay}
                 </Text>
               ) : (
@@ -490,8 +533,9 @@ export function DiscoverHomeScreen({navigation}: Props) {
                       color: colors.textPrimary,
                       fontSize: 15,
                       flexWrap: 'wrap',
-                    }}>
-                    Set your area
+                    }}
+                    testID="location-set-area">
+                    Set your area to see providers
                   </Text>
                   <Text
                     style={{
@@ -582,8 +626,8 @@ export function DiscoverHomeScreen({navigation}: Props) {
           </View>
 
           <Text style={[styles.footer, {color: colors.textSecondary}]}>
-            Rodwork helps you find and contact providers directly. We do not
-            book, complete, or pay for jobs.
+            Find and call nearby providers. Payment happens between you and
+            them.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

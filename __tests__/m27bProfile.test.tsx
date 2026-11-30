@@ -40,6 +40,17 @@ jest.mock('../src/lib/toast', () => ({
   showSuccess: jest.fn(),
 }));
 
+jest.mock('../src/hooks/useTaxonomy', () => ({
+  useTaxonomy: () => ({
+    categories: [
+      {id: 1, name: 'Electrician', slug: 'electrician'},
+      {id: 2, name: 'Plumber', slug: 'plumber'},
+      {id: 3, name: 'Mechanic', slug: 'mechanic'},
+    ],
+    loading: false,
+  }),
+}));
+
 jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(async () => ({didCancel: true})),
 }));
@@ -110,6 +121,7 @@ test('EditProviderProfileScreen loads editable fields and readonly phone', async
         business_photo_url: null,
         portfolio_images: [],
         portfolio_image_urls: [],
+        service_category_ids: [1],
       },
     },
   });
@@ -130,6 +142,7 @@ test('EditProviderProfileScreen loads editable fields and readonly phone', async
   expect(
     tree!.root.findByProps({testID: 'screen-EditProviderProfile'}),
   ).toBeTruthy();
+  expect(tree!.root.findByProps({testID: 'edit-services'})).toBeTruthy();
   expect(tree!.root.findByProps({testID: 'edit-display-name'}).props.value).toBe(
     'Solo Tech',
   );
@@ -163,6 +176,7 @@ test('EditProviderProfileScreen shows business name for business profiles', asyn
         business_photo_url: null,
         portfolio_images: [],
         portfolio_image_urls: [],
+        service_category_ids: [2],
       },
     },
   });
