@@ -158,7 +158,12 @@ export function ResultsScreen({navigation, route}: Props) {
       accessibilityLabel={`${item.display_name ?? 'Provider'}, ${formatDistanceKm(
         item.approximate_distance_km,
       )}`}
-      onPress={() => navigation.navigate('ProviderDetail', {provider: item})}
+      onPress={() =>
+        navigation.navigate('ProviderDetail', {
+          provider: item,
+          service_category_id: route.params.service_category_id,
+        })
+      }
       style={[
         styles.row,
         {

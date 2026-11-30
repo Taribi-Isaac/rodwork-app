@@ -100,12 +100,14 @@ export function CallGateScreen({navigation, route}: Props) {
     approximate_distance_km,
     availability_label,
     contact_reference_id: initialContactId,
+    service_category_id: serviceCategoryId,
   } = route.params;
 
   const [location, setLocation] = useState<SearchLocation | null>(null);
   const [phase, setPhase] = useState<GatePhase>('ready');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [denyLabel, setDenyLabel] = useState<string | null>(null);
+  const [denyReasonCode, setDenyReasonCode] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dialerFallbackDisplay, setDialerFallbackDisplay] = useState<
     string | null
@@ -206,6 +208,7 @@ export function CallGateScreen({navigation, route}: Props) {
     setPhase('checking');
     setErrorMessage(null);
     setDenyLabel(null);
+    setDenyReasonCode(null);
 
     try {
       let contactReferenceId = contactId;
@@ -221,11 +224,15 @@ export function CallGateScreen({navigation, route}: Props) {
         location.lng,
         contactReferenceId,
         makeIdempotencyKey(),
+        serviceCategoryId ?? null,
       );
 
       if (auth.decision === 'deny') {
+        setDenyReasonCode(auth.reason_code ?? null);
         setDenyLabel(
-          auth.provider_unavailable_label || 'Provider unavailable',
+          auth.reason_code === 'service_category_mismatch'
+            ? `Sorry, ${providerName} doesn't offer this service. Please try another provider.`
+            : auth.provider_unavailable_label || 'Provider unavailable',
         );
         setPhase('deny');
         return;
@@ -316,6 +323,8 @@ export function CallGateScreen({navigation, route}: Props) {
     location,
     navigation,
     providerId,
+    providerName,
+    serviceCategoryId,
   ]);
 
   const callEnabled =
@@ -749,7 +758,11 @@ export function CallGateScreen({navigation, route}: Props) {
         <View style={styles.modalBackdrop}>
           <View
             style={[styles.modalCard, {backgroundColor: colors.surface}]}
-            testID="callgate-deny-modal">
+            testID={
+              denyReasonCode === 'service_category_mismatch'
+                ? 'callgate-service-mismatch-modal'
+                : 'callgate-deny-modal'
+            }>
             <Text
               style={{
                 color: colors.textPrimary,
@@ -757,39 +770,77 @@ export function CallGateScreen({navigation, route}: Props) {
                 fontSize: 18,
                 marginBottom: 8,
               }}>
-              Provider unavailable
+              {denyReasonCode === 'service_category_mismatch'
+                ? 'Service not offered'
+                : 'Provider unavailable'}
             </Text>
-            <Text style={{color: colors.textSecondary, marginBottom: 16}}>
+            <Text
+              style={{color: colors.textSecondary, marginBottom: 16}}
+              testID="callgate-deny-copy">
               {denyLabel}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Try Again"
-              onPress={() => {
-                setPhase('ready');
-                runCall();
-              }}
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: colors.brandDeepBlue,
-                  minHeight: tokens.touch.minTouch,
-                  marginBottom: 8,
-                },
-              ]}>
-              <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
-                Try Again
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Go Back"
-              onPress={() => navigation.goBack()}
-              style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
-              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-                Go Back
-              </Text>
-            </Pressable>
+            {denyReasonCode === 'service_category_mismatch' ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Go Back"
+                  testID="callgate-mismatch-go-back"
+                  onPress={() => navigation.goBack()}
+                  style={[
+                    styles.callBtn,
+                    {
+                      backgroundColor: colors.brandDeepBlue,
+                      minHeight: tokens.touch.minTouch,
+                      marginBottom: 8,
+                    },
+                  ]}>
+                  <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                    Go Back
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Search Again"
+                  testID="callgate-mismatch-search-again"
+                  onPress={() => navigation.popToTop()}
+                  style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                    Search Again
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try Again"
+                  onPress={() => {
+                    setPhase('ready');
+                    runCall();
+                  }}
+                  style={[
+                    styles.callBtn,
+                    {
+                      backgroundColor: colors.brandDeepBlue,
+                      minHeight: tokens.touch.minTouch,
+                      marginBottom: 8,
+                    },
+                  ]}>
+                  <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                    Try Again
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Go Back"
+                  onPress={() => navigation.goBack()}
+                  style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                    Go Back
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       </Modal>

@@ -692,19 +692,24 @@ export async function authorizeCall(
   lng: number,
   contactReferenceId: number | null,
   idempotencyKey: string,
+  serviceCategoryId?: number | null,
 ): Promise<AuthorizeCallResponse> {
   let response: Response;
   try {
+    const body: Record<string, unknown> = {
+      provider_id: providerId,
+      customer_lat: lat,
+      customer_lng: lng,
+      contact_reference_id: contactReferenceId,
+      client_idempotency_key: idempotencyKey,
+    };
+    if (serviceCategoryId != null) {
+      body.service_category_id = serviceCategoryId;
+    }
     response = await fetch(`${API_BASE_URL}/api/calls/authorize`, {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({
-        provider_id: providerId,
-        customer_lat: lat,
-        customer_lng: lng,
-        contact_reference_id: contactReferenceId,
-        client_idempotency_key: idempotencyKey,
-      }),
+      body: JSON.stringify(body),
     });
   } catch {
     throw new ApiNetworkError(

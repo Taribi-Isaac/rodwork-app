@@ -44,7 +44,7 @@ function starLabel(rating: number | null | undefined): string {
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
-  const {provider} = route.params;
+  const {provider, service_category_id: serviceCategoryId} = route.params;
   const [reportOpen, setReportOpen] = useState(false);
   const [detail, setDetail] = useState<PublicProviderDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,6 +92,7 @@ export function ProviderDetailScreen({navigation, route}: Props) {
         providerId: provider.provider_id,
         approximate_distance_km: provider.approximate_distance_km,
         availability_label: availability,
+        service_category_id: serviceCategoryId,
       });
       return;
     }

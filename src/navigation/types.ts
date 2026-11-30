@@ -18,6 +18,7 @@ export type DiscoverStackParamList = {
   };
   ProviderDetail: {
     provider: DiscoveryProvider;
+    service_category_id?: number;
   };
   CallGate: {
     providerId: number;
@@ -25,6 +26,8 @@ export type DiscoverStackParamList = {
     approximate_distance_km?: number | null;
     availability_label?: string;
     contact_reference_id?: number;
+    /** From category search; omit/undefined for Recent / any-service intent. */
+    service_category_id?: number;
   };
 };
 
