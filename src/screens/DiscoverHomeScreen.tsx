@@ -244,8 +244,10 @@ export function DiscoverHomeScreen({navigation}: Props) {
       setPickerOpen(true);
       return;
     }
-    const coords = await getCurrentLocation();
-    if (!coords) {
+    let coords;
+    try {
+      coords = await getCurrentLocation();
+    } catch {
       setPickerOpen(true);
       return;
     }

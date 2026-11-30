@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import {LocationRecoveryModal} from '../components/LocationRecoveryModal';
 import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {ReportModal} from '../components/ReportModal';
 import {ReviewModal} from '../components/ReviewModal';
@@ -17,7 +18,10 @@ import {useAuth} from '../contexts/AuthContext';
 import {createLocationShare, revokeLocationShare} from '../lib/api';
 import {
   getCurrentLocation,
+  isLocationError,
+  loadCachedSearchLocation,
   requestLocationPermission,
+  type LocationErrorCode,
 } from '../lib/location';
 import {
   attachLocationShareToRecentContact,
@@ -67,6 +71,10 @@ export function RecentContactsScreen({navigation}: Props = {}) {
     providerName: string;
     link: string;
   } | null>(null);
+  const [locationModal, setLocationModal] = useState<{
+    code: LocationErrorCode;
+    hasSavedArea: boolean;
+  } | null>(null);
 
   const refresh = useCallback(() => {
     loadRecentContacts().then(list => {
@@ -83,41 +91,86 @@ export function RecentContactsScreen({navigation}: Props = {}) {
     };
   }, [navigation, refresh]);
 
+  const completeShareAt = async (
+    target: RecentContact,
+    lat: number,
+    lng: number,
+  ) => {
+    const result = await createLocationShare({
+      provider_id: target.providerId,
+      duration_minutes: shareDuration,
+      lat,
+      lng,
+    });
+    if (!result.ok) {
+      showError(result.error.message);
+      return;
+    }
+    await attachLocationShareToRecentContact({
+      providerId: target.providerId,
+      token: result.data.share_token,
+      expiresAt: result.data.expires_at,
+    });
+    const link = trackingLinkForToken(result.data.share_token);
+    setLinkModal({providerName: target.name, link});
+    setShareTarget(null);
+    setLocationModal(null);
+    refresh();
+  };
+
   const onConfirmShare = async () => {
+    if (!shareTarget) {
+      return;
+    }
+    const target = shareTarget;
+    setShareBusy(true);
+    try {
+      const permission = await requestLocationPermission();
+      if (permission !== 'granted') {
+        const cached = await loadCachedSearchLocation();
+        setLocationModal({
+          code: 'permission_denied',
+          hasSavedArea: cached != null,
+        });
+        return;
+      }
+      try {
+        const coords = await getCurrentLocation();
+        await completeShareAt(target, coords.lat, coords.lng);
+      } catch (err) {
+        const cached = await loadCachedSearchLocation();
+        const code: LocationErrorCode = isLocationError(err)
+          ? err.code
+          : 'unavailable';
+        if (__DEV__ && isLocationError(err)) {
+          // eslint-disable-next-line no-console
+          console.log('[recent-share] location failed', {
+            code: err.code,
+            diagnostics: err.diagnostics,
+          });
+        }
+        setLocationModal({
+          code,
+          hasSavedArea: cached != null,
+        });
+      }
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const onUseSavedAreaForShare = async () => {
     if (!shareTarget) {
       return;
     }
     setShareBusy(true);
     try {
-      const permission = await requestLocationPermission();
-      if (permission !== 'granted') {
-        showError('Allow location access to share your pin.');
+      const cached = await loadCachedSearchLocation();
+      if (!cached) {
+        showError('No saved area found. Try again or choose another option.');
         return;
       }
-      const coords = await getCurrentLocation();
-      if (!coords) {
-        showError('Could not read your location. Try again outdoors.');
-        return;
-      }
-      const result = await createLocationShare({
-        provider_id: shareTarget.providerId,
-        duration_minutes: shareDuration,
-        lat: coords.lat,
-        lng: coords.lng,
-      });
-      if (!result.ok) {
-        showError(result.error.message);
-        return;
-      }
-      await attachLocationShareToRecentContact({
-        providerId: shareTarget.providerId,
-        token: result.data.share_token,
-        expiresAt: result.data.expires_at,
-      });
-      const link = trackingLinkForToken(result.data.share_token);
-      setLinkModal({providerName: shareTarget.name, link});
-      setShareTarget(null);
-      refresh();
+      await completeShareAt(shareTarget, cached.lat, cached.lng);
     } finally {
       setShareBusy(false);
     }
@@ -448,6 +501,22 @@ export function RecentContactsScreen({navigation}: Props = {}) {
         shareLink={linkModal?.link ?? ''}
         testID="recent-share-link-modal"
         onDone={() => setLinkModal(null)}
+      />
+
+      <LocationRecoveryModal
+        visible={locationModal != null}
+        errorCode={locationModal?.code ?? 'unavailable'}
+        busy={shareBusy}
+        hasSavedArea={locationModal?.hasSavedArea ?? false}
+        testID="recent-location-recovery"
+        onTryAgain={() => {
+          setLocationModal(null);
+          onConfirmShare().catch(() => {});
+        }}
+        onUseSavedArea={() => {
+          onUseSavedAreaForShare().catch(() => {});
+        }}
+        onCancel={() => setLocationModal(null)}
       />
     </SafeAreaView>
   );

@@ -153,8 +153,10 @@ export function CallGateScreen({navigation, route}: Props) {
       setPickerOpen(true);
       return;
     }
-    const coords = await getCurrentLocation();
-    if (!coords) {
+    let coords;
+    try {
+      coords = await getCurrentLocation();
+    } catch {
       setErrorMessage(
         "We couldn't get your location. Choose an area instead.",
       );

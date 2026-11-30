@@ -34,11 +34,12 @@ export function startLocationPingInterval(
 }
 
 export async function defaultLocationPing(): Promise<void> {
-  const coords = await getCurrentLocation();
-  if (!coords) {
-    return;
+  try {
+    const coords = await getCurrentLocation();
+    await postLocation(coords.lat, coords.lng);
+  } catch {
+    // Permission revoked / GPS unavailable — skip this ping quietly.
   }
-  await postLocation(coords.lat, coords.lng);
 }
 
 /** Map artisan-friendly offline reasons to backend unavailable_reason values. */

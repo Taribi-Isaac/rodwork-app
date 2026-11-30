@@ -23,10 +23,14 @@ import {
 } from '../../lib/api';
 import {
   getCurrentLocation,
+  isLocationError,
+  loadCachedSearchLocation,
   requestLocationPermission,
+  type LocationErrorCode,
 } from '../../lib/location';
 import {formatRadiusKmLabel} from '../../lib/providerGps';
 import {showError, showSuccess} from '../../lib/toast';
+import {LocationRecoveryModal} from '../../components/LocationRecoveryModal';
 import {PremiumBadge} from '../../components/PremiumBadge';
 import {ProviderAvatar} from '../../components/ProviderAvatar';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -50,6 +54,11 @@ export function ProviderProfileScreen() {
   const [updatingRadius, setUpdatingRadius] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [pendingRadius, setPendingRadius] = useState<number | null>(null);
+  const [locationModal, setLocationModal] = useState<{
+    code: LocationErrorCode;
+    hasSavedArea: boolean;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -142,39 +151,85 @@ export function ProviderProfileScreen() {
     }
   };
 
+  const saveCoverageAt = async (
+    radiusMeters: number,
+    lat: number,
+    lng: number,
+  ) => {
+    if (__DEV__) {
+      // eslint-disable-next-line no-console
+      console.log('[coverage] applyRadius before API', {
+        radiusMeters,
+        lat,
+        lng,
+      });
+    }
+    const result = await setCoverage(radiusMeters, lat, lng);
+    if (__DEV__) {
+      // eslint-disable-next-line no-console
+      console.log('[coverage] applyRadius after API', result);
+    }
+    if (!result.ok) {
+      showError(result.error.message);
+      return;
+    }
+    showSuccess('Coverage area saved.');
+    setUpdatingRadius(false);
+    setLocationModal(null);
+    setPendingRadius(null);
+    await load();
+  };
+
   const applyRadius = async (radiusMeters: number) => {
     setSaving(true);
+    setPendingRadius(radiusMeters);
     try {
       const permission = await requestLocationPermission();
       if (permission !== 'granted') {
-        showError('Allow location access to set where you serve.');
+        const cached = await loadCachedSearchLocation();
+        setLocationModal({
+          code: 'permission_denied',
+          hasSavedArea: cached != null,
+        });
         return;
       }
-      const coords = await getCurrentLocation();
-      if (!coords) {
-        showError('Could not read your location. Try again outdoors.');
-        return;
-      }
-      if (__DEV__) {
-        // eslint-disable-next-line no-console
-        console.log('[coverage] applyRadius before API', {
-          radiusMeters,
-          lat: coords.lat,
-          lng: coords.lng,
+      try {
+        const coords = await getCurrentLocation();
+        await saveCoverageAt(radiusMeters, coords.lat, coords.lng);
+      } catch (err) {
+        const cached = await loadCachedSearchLocation();
+        const code: LocationErrorCode = isLocationError(err)
+          ? err.code
+          : 'unavailable';
+        if (__DEV__ && isLocationError(err)) {
+          // eslint-disable-next-line no-console
+          console.log('[coverage] location failed', {
+            code: err.code,
+            diagnostics: err.diagnostics,
+          });
+        }
+        setLocationModal({
+          code,
+          hasSavedArea: cached != null,
         });
       }
-      const result = await setCoverage(radiusMeters, coords.lat, coords.lng);
-      if (__DEV__) {
-        // eslint-disable-next-line no-console
-        console.log('[coverage] applyRadius after API', result);
-      }
-      if (!result.ok) {
-        showError(result.error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onUseSavedAreaForCoverage = async () => {
+    if (pendingRadius == null) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const cached = await loadCachedSearchLocation();
+      if (!cached) {
+        showError('No saved area found. Try again or choose another option.');
         return;
       }
-      showSuccess('Coverage area saved.');
-      setUpdatingRadius(false);
-      await load();
+      await saveCoverageAt(pendingRadius, cached.lat, cached.lng);
     } finally {
       setSaving(false);
     }
@@ -453,6 +508,28 @@ export function ProviderProfileScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      <LocationRecoveryModal
+        visible={locationModal != null}
+        errorCode={locationModal?.code ?? 'unavailable'}
+        busy={saving}
+        hasSavedArea={locationModal?.hasSavedArea ?? false}
+        testID="coverage-location-recovery"
+        onTryAgain={() => {
+          const radius = pendingRadius;
+          setLocationModal(null);
+          if (radius != null) {
+            applyRadius(radius).catch(() => {});
+          }
+        }}
+        onUseSavedArea={() => {
+          onUseSavedAreaForCoverage().catch(() => {});
+        }}
+        onCancel={() => {
+          setLocationModal(null);
+          setPendingRadius(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

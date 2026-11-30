@@ -64,11 +64,6 @@ export function AreaPickerModal({visible, onClose, onSelect}: Props) {
         return;
       }
       const coords = await getCurrentLocation();
-      if (!coords) {
-        setPermissionDenied(true);
-        setBusy(false);
-        return;
-      }
       onSelect({
         lat: coords.lat,
         lng: coords.lng,
