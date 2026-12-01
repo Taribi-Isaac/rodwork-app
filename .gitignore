@@ -54,6 +54,7 @@ yarn-error.log
 !.env.staging.example
 !.env.production.example
 *-firebase-adminsdk-*.json
+android/app/google-services.json
 
 # Android / iOS build caches (explicit)
 android/.gradle/
