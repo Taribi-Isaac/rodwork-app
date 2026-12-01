@@ -7,7 +7,7 @@
  * Do not import secrets here — URL only.
  */
 
-export const PRODUCTION_API_FALLBACK = 'https://api.rodwork.com';
+export const PRODUCTION_API_FALLBACK = 'https://api.rodworkapp.com';
 
 type ProductionEnvSource = {
   API_BASE_URL?: string | null;
