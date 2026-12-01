@@ -10,13 +10,12 @@ import {
 import {useNavigation} from '@react-navigation/native';
 import {useAuth} from '../contexts/AuthContext';
 import {
-  advanceProviderOnboardingStep,
   cancelAccountClosure,
   closeAccount,
-  getProviderOnboardingState,
-  requestProviderRecoveryEmail,
+  getUserRecoveryEmail,
+  requestUserRecoveryEmail,
   startProviderOnboarding,
-  verifyProviderRecoveryEmail,
+  verifyUserRecoveryEmail,
 } from '../lib/api';
 import {
   enablePushNotifications,
@@ -57,7 +56,10 @@ export function AccountScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [notificationsOff, setNotificationsOff] = useState(false);
-  const [needsEmailVerify, setNeedsEmailVerify] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const [recoveryVerifiedAt, setRecoveryVerifiedAt] = useState<string | null>(
+    null,
+  );
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailCode, setEmailCode] = useState('');
@@ -69,25 +71,39 @@ export function AccountScreen() {
     setNotificationsOff(pref === 'denied');
   }, []);
 
-  const refreshEmailPrompt = useCallback(async () => {
-    if (!isAuthenticated || currentRole !== 'provider') {
-      setNeedsEmailVerify(false);
+  const refreshRecoveryEmail = useCallback(async () => {
+    if (!isAuthenticated) {
+      setRecoveryEmail(null);
+      setRecoveryVerifiedAt(null);
       return;
     }
-    const state = await getProviderOnboardingState();
-    if (!state.ok) {
-      setNeedsEmailVerify(false);
+    const status = await getUserRecoveryEmail();
+    if (!status.ok) {
       return;
     }
-    setNeedsEmailVerify(Boolean(state.data.profile?.recovery_email_required_by));
-  }, [currentRole, isAuthenticated]);
+    setRecoveryEmail(status.data.recovery_email);
+    setRecoveryVerifiedAt(status.data.recovery_email_verified_at);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated) {
       refreshNotificationPref().catch(() => {});
-      refreshEmailPrompt().catch(() => {});
+      refreshRecoveryEmail().catch(() => {});
     }
-  }, [isAuthenticated, refreshNotificationPref, refreshEmailPrompt]);
+  }, [isAuthenticated, refreshNotificationPref, refreshRecoveryEmail]);
+
+  const openRecoveryModal = (prefill?: string) => {
+    setEmailDraft(prefill ?? recoveryEmail ?? '');
+    setEmailCode('');
+    setEmailSent(false);
+    setEmailModalOpen(true);
+  };
+
+  const recoveryStatus: 'none' | 'unverified' | 'verified' = !recoveryEmail
+    ? 'none'
+    : recoveryVerifiedAt
+      ? 'verified'
+      : 'unverified';
 
   const onLogin = () => {
     navigation.getParent()?.navigate('Auth' as never, {
@@ -273,23 +289,83 @@ export function AccountScreen() {
             </View>
           ) : null}
 
-          {needsEmailVerify ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Verify email"
-              testID="account-verify-email-link"
-              onPress={() => {
-                setEmailDraft('');
-                setEmailCode('');
-                setEmailSent(false);
-                setEmailModalOpen(true);
-              }}
-              style={{marginBottom: 12}}>
-              <Text style={{color: colors.brandDeepBlue, fontWeight: '700'}}>
-                Verify email
-              </Text>
-            </Pressable>
-          ) : null}
+          <View
+            style={[
+              styles.recoveryCard,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+                marginBottom: 16,
+              },
+            ]}
+            testID="account-recovery-section">
+            <Text
+              style={{
+                color: colors.textPrimary,
+                fontWeight: '700',
+                fontSize: 16,
+                marginBottom: 6,
+              }}>
+              Recovery Email
+            </Text>
+            {recoveryStatus === 'none' ? (
+              <>
+                <Text style={{color: colors.textSecondary, marginBottom: 10}}>
+                  Add a recovery email to protect your account
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add recovery email"
+                  testID="account-recovery-add"
+                  onPress={() => openRecoveryModal()}
+                  style={{minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                    Add
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
+            {recoveryStatus === 'unverified' ? (
+              <>
+                <Text style={{color: colors.textSecondary, marginBottom: 4}}>
+                  {recoveryEmail}
+                </Text>
+                <Text style={{color: colors.textSecondary, marginBottom: 10}}>
+                  Verify your email
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Verify recovery email"
+                  testID="account-recovery-verify"
+                  onPress={() => openRecoveryModal(recoveryEmail ?? undefined)}
+                  style={{minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                    Verify
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
+            {recoveryStatus === 'verified' ? (
+              <>
+                <Text style={{color: colors.textSecondary, marginBottom: 4}}>
+                  {recoveryEmail}
+                </Text>
+                <Text style={{color: colors.textPrimary, marginBottom: 10}}>
+                  Email verified
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Change recovery email"
+                  testID="account-recovery-change"
+                  onPress={() => openRecoveryModal()}
+                  style={{minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
+                  <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
+                    Change
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
+          </View>
 
           <Pressable
             accessibilityRole="button"
@@ -558,7 +634,7 @@ export function AccountScreen() {
                 fontSize: 18,
                 marginBottom: 8,
               }}>
-              Verify email
+              Recovery email
             </Text>
             <Text style={{color: colors.textSecondary, marginBottom: 12}}>
               Secure your account with a recovery email.
@@ -588,13 +664,15 @@ export function AccountScreen() {
                 (async () => {
                   setEmailBusy(true);
                   try {
-                    const sent = await requestProviderRecoveryEmail(
+                    const sent = await requestUserRecoveryEmail(
                       emailDraft.trim(),
                     );
                     if (!sent.ok) {
                       showError(sent.error.message);
                       return;
                     }
+                    setRecoveryEmail(emailDraft.trim());
+                    setRecoveryVerifiedAt(null);
                     setEmailSent(true);
                     showSuccess('Verification code sent.');
                   } finally {
@@ -625,6 +703,7 @@ export function AccountScreen() {
                   }
                   keyboardType="number-pad"
                   maxLength={6}
+                  accessibilityLabel="Recovery email code"
                   placeholder="••••••"
                   placeholderTextColor={colors.textSecondary}
                   style={[
@@ -644,22 +723,19 @@ export function AccountScreen() {
                     (async () => {
                       setEmailBusy(true);
                       try {
-                        const verified =
-                          await verifyProviderRecoveryEmail(emailCode);
+                        const verified = await verifyUserRecoveryEmail(
+                          emailDraft.trim(),
+                          emailCode,
+                        );
                         if (!verified.ok) {
                           showError(verified.error.message);
                           return;
                         }
-                        const stepped = await advanceProviderOnboardingStep(
-                          'recovery_email_verified',
-                        );
-                        if (!stepped.ok) {
-                          showError(stepped.error.message);
-                          return;
-                        }
-                        setNeedsEmailVerify(false);
+                        setRecoveryEmail(emailDraft.trim());
+                        setRecoveryVerifiedAt(new Date().toISOString());
                         setEmailModalOpen(false);
                         showSuccess('Email verified.');
+                        await refreshRecoveryEmail();
                       } finally {
                         setEmailBusy(false);
                       }
@@ -734,6 +810,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 16,
+  },
+  recoveryCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
   },
   reasonRow: {
     borderWidth: 1,

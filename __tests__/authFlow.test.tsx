@@ -8,6 +8,7 @@ import {Text} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {ThemeProvider} from '../src/theme/ThemeProvider';
 import {AuthProvider, useAuth} from '../src/contexts/AuthContext';
+import {LocationProvider} from '../src/contexts/LocationContext';
 import {LoginPhoneScreen} from '../src/screens/auth/LoginPhoneScreen';
 import {LoginOtpScreen} from '../src/screens/auth/LoginOtpScreen';
 import {ProviderDetailScreen} from '../src/screens/ProviderDetailScreen';
@@ -21,6 +22,35 @@ jest.mock('../src/lib/api', () => {
     ...actual,
     requestOtp: jest.fn(),
     verifyOtp: jest.fn(),
+    getUserRecoveryEmail: jest.fn(async () => ({
+      ok: true,
+      data: {recovery_email: null, recovery_email_verified_at: null},
+    })),
+    fetchPublicProvider: jest.fn(async () => ({
+      ok: true,
+      data: {
+        provider: {
+          provider_id: 1,
+          display_name: 'Ada Fixes',
+          approximate_distance_km: 1.2,
+          is_live_nearby: false,
+          availability_label: 'Available',
+          services: [],
+          recent_reviews: [],
+          average_rating: null,
+          total_reviews: 0,
+        },
+      },
+    })),
+  };
+});
+
+jest.mock('../src/lib/location', () => {
+  const actual = jest.requireActual('../src/lib/location');
+  return {
+    ...actual,
+    loadCachedSearchLocation: jest.fn(async () => null),
+    getSearchLocation: jest.fn(async () => null),
   };
 });
 
@@ -43,7 +73,9 @@ function wrap(node: React.ReactElement) {
   return (
     <NavigationContainer>
       <ThemeProvider>
-        <AuthProvider>{node}</AuthProvider>
+        <AuthProvider>
+          <LocationProvider>{node}</LocationProvider>
+        </AuthProvider>
       </ThemeProvider>
     </NavigationContainer>
   );
@@ -370,7 +402,7 @@ test('ProviderDetail not authenticated navigates to auth stack', async () => {
   );
 });
 
-test('ProviderDetail authenticated navigates to CallGate', async () => {
+test('ProviderDetail authenticated opens call confirmation sheet', async () => {
   function SeededDetail() {
     const {login} = useAuth();
     React.useEffect(() => {
@@ -408,14 +440,13 @@ test('ProviderDetail authenticated navigates to CallGate', async () => {
   await ReactTestRenderer.act(() => {
     tree!.root.findByProps({accessibilityLabel: 'Call provider.'}).props.onPress();
   });
-  expect(nav.navigate).toHaveBeenCalledWith(
+  expect(nav.navigate).not.toHaveBeenCalledWith(
     'CallGate',
-    expect.objectContaining({
-      providerName: 'Ada Fixes',
-      providerId: 1,
-      availability_label: 'Available',
-    }),
+    expect.anything(),
   );
+  expect(
+    tree!.root.findByProps({testID: 'call-confirmation-sheet'}).props.visible,
+  ).toBe(true);
 });
 
 test('Account tab conditional rendering', async () => {

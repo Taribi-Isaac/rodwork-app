@@ -43,6 +43,12 @@ jest.mock('../src/lib/location', () => {
   const actual = jest.requireActual('../src/lib/location');
   return {
     ...actual,
+    getSearchLocation: jest.fn(async () => ({
+      lat: 6.52,
+      lng: 3.37,
+      source: 'cached',
+      areaLabel: 'Yaba',
+    })),
     loadCachedSearchLocation: jest.fn(async () => ({
       lat: 6.52,
       lng: 3.37,
@@ -186,7 +192,24 @@ test('Results → ProviderDetail passes service_category_id', async () => {
   );
 });
 
-test('ProviderDetail → CallGate threads service_category_id', async () => {
+test('ProviderDetail sheet confirmCall threads service_category_id', async () => {
+  (api.initiateContact as jest.Mock).mockResolvedValue({
+    contact_reference_id: 99,
+  });
+  (api.authorizeCall as jest.Mock).mockResolvedValue({
+    decision: 'allow',
+    authorisation_token: 'auth_tok',
+    expires_at: 'soon',
+    provider: {id: 42, display_name: 'Lagos Sparks', phone_masked: '***'},
+  });
+  (api.handoffCall as jest.Mock).mockResolvedValue({
+    tel_uri: 'tel:+2348000000000',
+    dialler_handoff_state: 'attempted',
+    handoff_token: 'ho_1',
+  });
+  jest.spyOn(require('react-native').Linking, 'canOpenURL').mockResolvedValue(true);
+  jest.spyOn(require('react-native').Linking, 'openURL').mockResolvedValue(true as never);
+
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
@@ -212,13 +235,24 @@ test('ProviderDetail → CallGate threads service_category_id', async () => {
   await ReactTestRenderer.act(() => {
     callBtn.props.onPress();
   });
+  expect(
+    tree!.root.findByProps({testID: 'call-confirmation-sheet'}).props.visible,
+  ).toBe(true);
 
-  expect(nav.navigate).toHaveBeenCalledWith(
-    'CallGate',
-    expect.objectContaining({
-      providerId: 42,
-      service_category_id: 11,
-    }),
+  await ReactTestRenderer.act(async () => {
+    await tree!.root
+      .findByProps({testID: 'call-confirmation-call-now'})
+      .props.onPress();
+  });
+  await flush();
+
+  expect(api.authorizeCall).toHaveBeenCalledWith(
+    42,
+    expect.any(Number),
+    expect.any(Number),
+    99,
+    expect.any(String),
+    11,
   );
 });
 

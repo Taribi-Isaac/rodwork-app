@@ -11,7 +11,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -44,8 +43,6 @@ import type {ProviderHomeStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 import {OnboardingWizard} from './OnboardingWizard';
 
-const SKIP_EMAIL_PROMPT_KEY = 'rodwork.skipRecoveryEmailPrompt';
-
 export function ProviderHomeScreen() {
   const {colors, tokens} = useTheme();
   const {isAuthenticated, isLoading: authLoading} = useAuth();
@@ -71,15 +68,8 @@ export function ProviderHomeScreen() {
   const [openingShareToken, setOpeningShareToken] = useState<string | null>(
     null,
   );
-  const [skipEmailPrompt, setSkipEmailPrompt] = useState(false);
   const pingRef = useRef<LocationPingController | null>(null);
   const shareDesiredRef = useRef(false);
-
-  useEffect(() => {
-    AsyncStorage.getItem(SKIP_EMAIL_PROMPT_KEY)
-      .then(v => setSkipEmailPrompt(v === '1'))
-      .catch(() => {});
-  }, []);
 
   const stopPings = useCallback((inactiveLabel = 'Location off') => {
     pingRef.current?.stop();
@@ -355,24 +345,12 @@ export function ProviderHomeScreen() {
     snapshot.state !== 'suspended' &&
     snapshot.state !== 'closed';
 
-  const needsPostLiveEmail =
-    snapshot?.state === 'discoverable' &&
-    Boolean(snapshot.profile?.recovery_email_required_by) &&
-    !skipEmailPrompt;
-
-  if ((needsOnboarding || needsPostLiveEmail) && snapshot) {
+  if (needsOnboarding && snapshot) {
     return (
       <SafeAreaView
         style={{flex: 1, backgroundColor: colors.surface}}
         testID="screen-ProviderHome">
-        <OnboardingWizard
-          snapshot={snapshot}
-          onUpdated={setSnapshot}
-          onSkipEmailPrompt={() => {
-            setSkipEmailPrompt(true);
-            AsyncStorage.setItem(SKIP_EMAIL_PROMPT_KEY, '1').catch(() => {});
-          }}
-        />
+        <OnboardingWizard snapshot={snapshot} onUpdated={setSnapshot} />
       </SafeAreaView>
     );
   }

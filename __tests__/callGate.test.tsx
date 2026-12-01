@@ -39,6 +39,12 @@ jest.mock('../src/lib/location', () => {
   const actual = jest.requireActual('../src/lib/location');
   return {
     ...actual,
+    getSearchLocation: jest.fn(async () => ({
+      lat: 6.52,
+      lng: 3.37,
+      source: 'cached',
+      areaLabel: 'Lagos',
+    })),
     loadCachedSearchLocation: jest.fn(async () => null),
     requestLocationPermission: jest.fn(async () => 'granted'),
     getCurrentLocation: jest.fn(async () => ({lat: 6.52, lng: 3.37})),
@@ -156,6 +162,12 @@ async function renderAuthedWithLocation() {
     source: 'manual',
     areaLabel: 'Lagos',
     cachedAt: new Date().toISOString(),
+  });
+  location.getSearchLocation.mockResolvedValue({
+    lat: 6.52,
+    lng: 3.37,
+    source: 'cached',
+    areaLabel: 'Lagos',
   });
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {

@@ -7,6 +7,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {NavigationContainer} from '@react-navigation/native';
 import {ThemeProvider} from '../src/theme/ThemeProvider';
 import {AuthProvider, useAuth} from '../src/contexts/AuthContext';
+import {LocationProvider} from '../src/contexts/LocationContext';
 import {EditProviderProfileScreen} from '../src/screens/provider/EditProviderProfileScreen';
 import {ProviderDetailScreen} from '../src/screens/ProviderDetailScreen';
 import {RecentContactsScreen} from '../src/screens/RecentContactsScreen';
@@ -68,7 +69,9 @@ function wrap(node: React.ReactElement) {
   return (
     <NavigationContainer>
       <ThemeProvider>
-        <AuthProvider>{node}</AuthProvider>
+        <AuthProvider>
+          <LocationProvider>{node}</LocationProvider>
+        </AuthProvider>
       </ThemeProvider>
     </NavigationContainer>
   );

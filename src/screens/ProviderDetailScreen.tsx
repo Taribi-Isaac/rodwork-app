@@ -1,8 +1,11 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  type AppStateStatus,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -13,20 +16,39 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {AreaPickerModal} from '../components/AreaPickerModal';
+import {CallConfirmationSheet} from '../components/CallConfirmationSheet';
+import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {ReportModal} from '../components/ReportModal';
 import {useAuth} from '../contexts/AuthContext';
+import {useLocationContext} from '../contexts/LocationContext';
+import {useCallAuthorisation} from '../hooks/useCallAuthorisation';
 import {useTheme} from '../theme/ThemeProvider';
 import {
+  createLocationShare,
   fetchPublicProvider,
   formatDistanceKm,
+  reportHandoffOutcome,
   type PublicProviderDetail,
 } from '../lib/api';
-import {recordRecentContact} from '../lib/recentContacts';
+import {detectOutcome} from '../lib/handoffOutcome';
+import {normalizeTelUri} from './CallGateScreen';
+import {type SearchLocation} from '../lib/location';
+import {trackingLinkForToken} from '../lib/locationShare';
+import {savePendingReview} from '../lib/pendingReview';
+import {
+  attachLocationShareToRecentContact,
+  recordRecentContact,
+} from '../lib/recentContacts';
+import {showError} from '../lib/toast';
 import {PremiumBadge} from '../components/PremiumBadge';
 import {ProviderAvatar} from '../components/ProviderAvatar';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
+
+const SHARE_DURATIONS = [15, 30, 60, 120] as const;
+type ShareDuration = (typeof SHARE_DURATIONS)[number];
 
 function starLabel(rating: number | null | undefined): string {
   if (rating == null || Number.isNaN(rating)) {
@@ -38,18 +60,33 @@ function starLabel(rating: number | null | undefined): string {
 }
 
 /**
- * Provider detail + Call Now CTA.
- * Call auth / handoff lives on CallGate — do not alter that flow here.
+ * Provider detail + Call confirmation sheet (M28.2).
+ * Deep-link / shared URL call flow remains on CallGate.
  */
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
+  const {setLocation: setSharedLocation, location: sharedLocation} =
+    useLocationContext();
+  const {confirmCall, isProcessing} = useCallAuthorisation();
   const {provider, service_category_id: serviceCategoryId} = route.params;
   const [reportOpen, setReportOpen] = useState(false);
   const [detail, setDetail] = useState<PublicProviderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [denyOpen, setDenyOpen] = useState(false);
+  const [denyLabel, setDenyLabel] = useState<string | null>(null);
+  const [denyReason, setDenyReason] = useState<string | null>(null);
+  const [shareOfferOpen, setShareOfferOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [shareDuration, setShareDuration] = useState<ShareDuration>(30);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareLink, setShareLink] = useState<string | null>(null);
+  const awaitShareReturnRef = useRef(false);
 
   useEffect(() => {
     recordRecentContact({
@@ -81,19 +118,24 @@ export function ProviderDetailScreen({navigation, route}: Props) {
     };
   }, [provider.provider_id]);
 
+  useEffect(() => {
+    const onChange = (next: AppStateStatus) => {
+      if (next === 'active' && awaitShareReturnRef.current) {
+        awaitShareReturnRef.current = false;
+        setShareOfferOpen(true);
+      }
+    };
+    const sub = AppState.addEventListener('change', onChange);
+    return () => sub.remove();
+  }, []);
+
   const displayName = detail?.display_name ?? provider.display_name ?? 'Provider';
   const availability =
     detail?.availability_label ?? provider.availability_label ?? 'Availability unknown';
 
   const onCallPress = () => {
     if (isAuthenticated) {
-      navigation.navigate('CallGate', {
-        providerName: displayName,
-        providerId: provider.provider_id,
-        approximate_distance_km: provider.approximate_distance_km,
-        availability_label: availability,
-        service_category_id: serviceCategoryId,
-      });
+      setSheetOpen(true);
       return;
     }
     // After login, return to ProviderDetail with the same provider;
@@ -102,6 +144,129 @@ export function ProviderDetailScreen({navigation, route}: Props) {
       screen: 'LoginPhone',
       params: {returnTo: {type: 'provider', provider}},
     });
+  };
+
+  const onConfirmCall = async () => {
+    const result = await confirmCall(
+      provider.provider_id,
+      displayName,
+      provider.approximate_distance_km,
+      availability,
+      serviceCategoryId ?? null,
+      null,
+    );
+
+    if ('need_location' in result && result.need_location) {
+      setSheetOpen(false);
+      setPickerOpen(true);
+      return;
+    }
+    if ('deny' in result && result.deny) {
+      setSheetOpen(false);
+      setDenyReason(result.reason);
+      setDenyLabel(result.label);
+      setDenyOpen(true);
+      return;
+    }
+    if ('error' in result && result.error) {
+      setSheetOpen(false);
+      if (result.code === 'unauthenticated') {
+        navigation.getParent()?.getParent()?.navigate('Auth', {
+          screen: 'LoginPhone',
+          params: {returnTo: {type: 'provider', provider}},
+        });
+        return;
+      }
+      showError(result.message);
+      return;
+    }
+    if (!result.ok) {
+      setSheetOpen(false);
+      return;
+    }
+
+    const url = normalizeTelUri(result.tel_uri);
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        setSheetOpen(false);
+        showError("Couldn't open the dialer. Please try again.");
+        return;
+      }
+    } catch {
+      setSheetOpen(false);
+      showError("Couldn't open the dialer. Please try again.");
+      return;
+    }
+
+    reportHandoffOutcome(result.handoff_token, 'unknown');
+    detectOutcome(result.handoff_token).catch(() => {});
+    savePendingReview({
+      providerId: provider.provider_id,
+      providerName: displayName,
+      contactReferenceId: result.contact_reference_id,
+    }).catch(() => {});
+    recordRecentContact({
+      providerId: provider.provider_id,
+      name: displayName,
+      contactReferenceId: result.contact_reference_id,
+      reviewed: false,
+    }).catch(() => {});
+
+    setSheetOpen(false);
+    awaitShareReturnRef.current = true;
+  };
+
+  const onShareLocation = async () => {
+    const loc = sharedLocation;
+    if (!loc) {
+      setShareOfferOpen(false);
+      setPickerOpen(true);
+      return;
+    }
+    setShareBusy(true);
+    try {
+      const created = await createLocationShare({
+        provider_id: provider.provider_id,
+        duration_minutes: shareDuration,
+        lat: loc.lat,
+        lng: loc.lng,
+      });
+      if (!created.ok) {
+        showError(created.error.message);
+        return;
+      }
+      const link = trackingLinkForToken(created.data.share_token);
+      setShareLink(link);
+      await attachLocationShareToRecentContact({
+        providerId: provider.provider_id,
+        token: created.data.share_token,
+        expiresAt: created.data.expires_at,
+      });
+      setShareModalOpen(false);
+      setShareOfferOpen(false);
+      setLinkModalOpen(true);
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const onAreaSelected = async (selected: {
+    lat: number;
+    lng: number;
+    areaLabel: string;
+  }) => {
+    const loc: SearchLocation = {
+      lat: selected.lat,
+      lng: selected.lng,
+      source: 'manual',
+      areaLabel: selected.areaLabel,
+    };
+    await setSharedLocation(loc);
+    setPickerOpen(false);
+    setSheetOpen(true);
   };
 
   const topReviews = useMemo(
@@ -439,6 +604,212 @@ export function ProviderDetailScreen({navigation, route}: Props) {
             ) : null}
           </Pressable>
         </Modal>
+
+        <CallConfirmationSheet
+          visible={sheetOpen}
+          provider={{
+            name: displayName,
+            distance: provider.approximate_distance_km,
+            availability,
+          }}
+          serviceCategoryId={serviceCategoryId}
+          isProcessing={isProcessing}
+          onCancel={() => setSheetOpen(false)}
+          onConfirm={() => {
+            onConfirmCall().catch(() => {});
+          }}
+        />
+
+        <AreaPickerModal
+          visible={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          onSelect={onAreaSelected}
+        />
+
+        <Modal
+          visible={denyOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setDenyOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[styles.modalCard, {backgroundColor: colors.surface}]}
+              testID={
+                denyReason === 'service_category_mismatch'
+                  ? 'detail-service-mismatch-modal'
+                  : 'detail-deny-modal'
+              }>
+              <Text
+                style={{
+                  color: colors.textPrimary,
+                  fontWeight: '700',
+                  fontSize: 18,
+                  marginBottom: 8,
+                }}>
+                {denyReason === 'service_category_mismatch'
+                  ? 'Service not offered'
+                  : 'Provider unavailable'}
+              </Text>
+              <Text style={{color: colors.textSecondary, marginBottom: 16}}>
+                {denyLabel}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={() => setDenyOpen(false)}
+                style={[
+                  styles.callBtn,
+                  {
+                    backgroundColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                  Close
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={shareOfferOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShareOfferOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[styles.modalCard, {backgroundColor: colors.surface}]}
+              testID="detail-share-offer">
+              <Text
+                style={{
+                  color: colors.textPrimary,
+                  fontWeight: '800',
+                  fontSize: 18,
+                  marginBottom: 8,
+                }}>
+                Need the provider to find you?
+              </Text>
+              <Text style={{color: colors.textSecondary, marginBottom: 16}}>
+                Share a temporary location pin with {displayName}.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Share Location"
+                testID="detail-share-location"
+                onPress={() => {
+                  setShareOfferOpen(false);
+                  setShareModalOpen(true);
+                }}
+                style={[
+                  styles.callBtn,
+                  {
+                    backgroundColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                    marginBottom: 8,
+                  },
+                ]}>
+                <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
+                  Share Location
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="No thanks"
+                onPress={() => setShareOfferOpen(false)}
+                style={{minHeight: tokens.touch.minTouch, alignItems: 'center'}}>
+                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+                  No thanks
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={shareModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShareModalOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[styles.modalCard, {backgroundColor: colors.surface}]}
+              testID="detail-share-modal">
+              <Text
+                style={{
+                  color: colors.textPrimary,
+                  fontWeight: '800',
+                  fontSize: 18,
+                  marginBottom: 8,
+                }}>
+                How long should we share?
+              </Text>
+              <View style={styles.durationRow}>
+                {SHARE_DURATIONS.map(minutes => {
+                  const selected = shareDuration === minutes;
+                  return (
+                    <Pressable
+                      key={minutes}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${minutes} minutes`}
+                      onPress={() => setShareDuration(minutes)}
+                      style={[
+                        styles.durationChip,
+                        {
+                          borderColor: selected
+                            ? colors.brandDeepBlue
+                            : colors.border,
+                          backgroundColor: selected
+                            ? colors.brandCyan
+                            : colors.surfaceMuted,
+                        },
+                      ]}>
+                      <Text
+                        style={{
+                          color: colors.brandDeepBlue,
+                          fontWeight: '800',
+                        }}>
+                        {minutes}m
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm share location"
+                disabled={shareBusy}
+                onPress={() => {
+                  onShareLocation().catch(() => {});
+                }}
+                style={[
+                  styles.callBtn,
+                  {
+                    backgroundColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                    marginTop: 16,
+                    opacity: shareBusy ? 0.7 : 1,
+                  },
+                ]}>
+                {shareBusy ? (
+                  <ActivityIndicator color={colors.textOnBrand} />
+                ) : (
+                  <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
+                    Share Location
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <LocationShareLinkModal
+          visible={linkModalOpen && Boolean(shareLink)}
+          providerName={displayName}
+          shareLink={shareLink ?? ''}
+          testID="detail-share-link-modal"
+          onDone={() => setLinkModalOpen(false)}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -542,5 +913,28 @@ const styles = StyleSheet.create({
     marginTop: 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 16,
+    padding: 20,
+  },
+  durationRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  durationChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minWidth: 64,
+    alignItems: 'center',
   },
 });

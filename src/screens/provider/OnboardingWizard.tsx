@@ -14,9 +14,9 @@ import {ServiceMultiSelect} from '../../components/ServiceMultiSelect';
 import {
   advanceProviderOnboardingStep,
   requestOtp,
-  requestProviderRecoveryEmail,
+  requestUserRecoveryEmail,
   type ProviderOnboardingSnapshot,
-  verifyProviderRecoveryEmail,
+  verifyUserRecoveryEmail,
 } from '../../lib/api';
 import {useAuth} from '../../contexts/AuthContext';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -24,8 +24,6 @@ import {useTheme} from '../../theme/ThemeProvider';
 type Props = {
   snapshot: ProviderOnboardingSnapshot;
   onUpdated: (next: ProviderOnboardingSnapshot) => void;
-  /** Called when user skips the post–go-live email recommendation. */
-  onSkipEmailPrompt?: () => void;
 };
 
 const STEPS = [
@@ -55,11 +53,7 @@ function progressIndex(state: string): number {
   return 0;
 }
 
-export function OnboardingWizard({
-  snapshot,
-  onUpdated,
-  onSkipEmailPrompt,
-}: Props) {
+export function OnboardingWizard({snapshot, onUpdated}: Props) {
   const {colors, tokens} = useTheme();
   const {phone, isAuthenticated} = useAuth();
   const navigation = useNavigation();
@@ -76,8 +70,6 @@ export function OnboardingWizard({
   const [email, setEmail] = useState('');
   const [emailToken, setEmailToken] = useState('');
   const [emailSent, setEmailSent] = useState(false);
-  /** Post–go-live recommended email UI: intro vs form. */
-  const [emailFormOpen, setEmailFormOpen] = useState(false);
 
   const stepIndex = progressIndex(snapshot.state);
   const nextHint = useMemo(() => {
@@ -166,7 +158,7 @@ export function OnboardingWizard({
       if (!trimmed.includes('@')) {
         throw new Error('Enter a valid email address.');
       }
-      const result = await requestProviderRecoveryEmail(trimmed);
+      const result = await requestUserRecoveryEmail(trimmed);
       if (!result.ok) {
         throw new Error(result.error.message);
       }
@@ -179,7 +171,7 @@ export function OnboardingWizard({
       if (!token) {
         throw new Error('Enter the code from your email.');
       }
-      const verified = await verifyProviderRecoveryEmail(token);
+      const verified = await verifyUserRecoveryEmail(email.trim(), token);
       if (!verified.ok) {
         throw new Error(verified.error.message);
       }
@@ -331,65 +323,10 @@ export function OnboardingWizard({
         </StepCard>
       ) : null}
 
-      {snapshot.state === 'details_submitted' ||
-      snapshot.state === 'recovery_email_verified' ? (
-        <StepCard
-          title="Go live"
-          body="Customers near you will be able to find your profile. You can pause calls any time from Home."
-          colors={colors}
-          tokens={tokens}>
-          <PrimaryButton
-            label="Go Live"
-            onPress={onGoLive}
-            busy={busy}
-            colors={colors}
-            tokens={tokens}
-            testID="onboarding-go-live"
-          />
-        </StepCard>
-      ) : null}
-
-      {snapshot.state === 'discoverable' &&
-      snapshot.profile?.recovery_email_required_by &&
-      !emailFormOpen ? (
-        <StepCard
-          title="Recommended"
-          body="Secure your account by verifying your email."
-          colors={colors}
-          tokens={tokens}>
-          <PrimaryButton
-            label="Verify Now"
-            onPress={() => setEmailFormOpen(true)}
-            busy={busy}
-            colors={colors}
-            tokens={tokens}
-            testID="onboarding-verify-email-now"
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Skip"
-            testID="onboarding-skip-email"
-            disabled={busy}
-            onPress={() => onSkipEmailPrompt?.()}
-            style={{
-              marginTop: 12,
-              minHeight: tokens.touch.minTouch,
-              justifyContent: 'center',
-              alignItems: 'center',
-            }}>
-            <Text style={{color: colors.textSecondary, fontWeight: '600'}}>
-              Skip
-            </Text>
-          </Pressable>
-        </StepCard>
-      ) : null}
-
-      {snapshot.state === 'discoverable' &&
-      snapshot.profile?.recovery_email_required_by &&
-      emailFormOpen ? (
+      {snapshot.state === 'details_submitted' ? (
         <StepCard
           title="Add a recovery email"
-          body="If you lose access to your phone, this email helps you recover your account."
+          body="Add a recovery email (optional) to protect your account."
           colors={colors}
           tokens={tokens}>
           <Text style={[styles.label, {color: colors.textSecondary}]}>
@@ -457,22 +394,24 @@ export function OnboardingWizard({
               />
             </>
           ) : null}
+        </StepCard>
+      ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Skip"
-            testID="onboarding-skip-email-form"
-            disabled={busy}
-            onPress={() => onSkipEmailPrompt?.()}
-            style={{
-              marginTop: 12,
-              minHeight: tokens.touch.minTouch,
-              justifyContent: 'center',
-            }}>
-            <Text style={{color: colors.textSecondary, fontWeight: '600'}}>
-              Skip
-            </Text>
-          </Pressable>
+      {snapshot.state === 'details_submitted' ||
+      snapshot.state === 'recovery_email_verified' ? (
+        <StepCard
+          title="Go live"
+          body="Customers near you will be able to find your profile. You can pause calls any time from Home."
+          colors={colors}
+          tokens={tokens}>
+          <PrimaryButton
+            label="Go Live"
+            onPress={onGoLive}
+            busy={busy}
+            colors={colors}
+            tokens={tokens}
+            testID="onboarding-go-live"
+          />
         </StepCard>
       ) : null}
 

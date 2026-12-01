@@ -1241,6 +1241,37 @@ export async function verifyProviderRecoveryEmail(
   });
 }
 
+export type UserRecoveryEmailStatus = {
+  recovery_email: string | null;
+  recovery_email_verified_at: string | null;
+};
+
+/** Canonical recovery-email status for customers and providers (M28.2). */
+export async function getUserRecoveryEmail(): Promise<
+  ApiResult<UserRecoveryEmailStatus>
+> {
+  return apiRequest<UserRecoveryEmailStatus>('/api/user/recovery-email');
+}
+
+export async function requestUserRecoveryEmail(
+  email: string,
+): Promise<ApiResult<{success: boolean; expires_in: number}>> {
+  return apiRequest('/api/user/recovery-email/request', {
+    method: 'POST',
+    body: JSON.stringify({email}),
+  });
+}
+
+export async function verifyUserRecoveryEmail(
+  email: string,
+  code: string,
+): Promise<ApiResult<{success: boolean}>> {
+  return apiRequest('/api/user/recovery-email/verify', {
+    method: 'POST',
+    body: JSON.stringify({email, code}),
+  });
+}
+
 export async function getProviderAvailability(): Promise<
   ApiResult<ProviderAvailabilityResponse>
 > {

@@ -16,20 +16,13 @@ import {AreaPickerModal} from '../components/AreaPickerModal';
 import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {useAuth} from '../contexts/AuthContext';
 import {
-  ApiAuthError,
-  ApiNetworkError,
-  ApiRateLimitError,
-  ApiValidationError,
-  authorizeCall,
   createLocationShare,
   formatDistanceKm,
-  handoffCall,
-  initiateContact,
-  makeIdempotencyKey,
   reportHandoffOutcome,
 } from '../lib/api';
 import {detectOutcome} from '../lib/handoffOutcome';
 import {useLocationContext} from '../contexts/LocationContext';
+import {useCallAuthorisation} from '../hooks/useCallAuthorisation';
 import {
   getCurrentLocation,
   isLocationError,
@@ -89,6 +82,7 @@ export function formatTelForDisplay(telUri: string): string {
 export function CallGateScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
+  const {confirmCall, isProcessing} = useCallAuthorisation();
   const {
     location: sharedLocation,
     isHydrating: locationHydrating,
@@ -210,125 +204,104 @@ export function CallGateScreen({navigation, route}: Props) {
     setDenyLabel(null);
     setDenyReasonCode(null);
 
-    try {
-      let contactReferenceId = contactId;
-      if (contactReferenceId == null) {
-        const created = await initiateContact(providerId);
-        contactReferenceId = created.contact_reference_id;
-        setContactId(contactReferenceId);
-      }
+    const result = await confirmCall(
+      providerId,
+      providerName,
+      approximate_distance_km,
+      availability_label,
+      serviceCategoryId ?? null,
+      contactId,
+    );
 
-      const auth = await authorizeCall(
-        providerId,
-        location.lat,
-        location.lng,
-        contactReferenceId,
-        makeIdempotencyKey(),
-        serviceCategoryId ?? null,
+    if ('need_location' in result && result.need_location) {
+      setPhase('need_location');
+      setErrorMessage(
+        'We need your area to check availability. Set your location first.',
       );
+      return;
+    }
 
-      if (auth.decision === 'deny') {
-        setDenyReasonCode(auth.reason_code ?? null);
-        setDenyLabel(
-          auth.reason_code === 'service_category_mismatch'
-            ? `Sorry, ${providerName} doesn't offer this service. Please try another provider.`
-            : auth.provider_unavailable_label || 'Provider unavailable',
-        );
-        setPhase('deny');
+    if ('deny' in result && result.deny) {
+      setDenyReasonCode(result.reason);
+      setDenyLabel(result.label);
+      setPhase('deny');
+      return;
+    }
+
+    if ('error' in result && result.error) {
+      if (result.code === 'unauthenticated') {
+        goAuth();
         return;
       }
+      setErrorMessage(result.message);
+      setPhase('error');
+      return;
+    }
 
-      const handoff = await handoffCall(auth.authorisation_token);
-      const url = normalizeTelUri(handoff.tel_uri);
-      const showManualFallback = () => {
-        reportHandoffOutcome(handoff.handoff_token, 'os_unavailable');
-        setDialerFallbackDisplay(formatTelForDisplay(url));
-        setDialerFallbackRaw(url.replace(/^tel:/i, ''));
-        setCopied(false);
-        setErrorMessage(null);
-        setPhase('dialer_fallback');
-      };
+    if (!result.ok) {
+      setPhase('error');
+      setErrorMessage("Couldn't connect. Check your internet and try again.");
+      return;
+    }
 
-      try {
-        if (typeof __DEV__ !== 'undefined' && __DEV__) {
-          // Diagnostics only — never log in production builds.
-          console.log('[dialer] Attempting to open:', url);
-        }
-        const supported = await Linking.canOpenURL(url);
-        if (supported) {
-          await Linking.openURL(url);
-        } else {
-          showManualFallback();
-          return;
-        }
-      } catch {
+    setContactId(result.contact_reference_id);
+    const url = normalizeTelUri(result.tel_uri);
+    const showManualFallback = () => {
+      reportHandoffOutcome(result.handoff_token, 'os_unavailable');
+      setDialerFallbackDisplay(formatTelForDisplay(url));
+      setDialerFallbackRaw(url.replace(/^tel:/i, ''));
+      setCopied(false);
+      setErrorMessage(null);
+      setPhase('dialer_fallback');
+    };
+
+    try {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log('[dialer] Attempting to open:', url);
+      }
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
         showManualFallback();
         return;
       }
-
-      // Honest fallback first; AppState may refine after the user returns.
-      reportHandoffOutcome(handoff.handoff_token, 'unknown');
-      detectOutcome(handoff.handoff_token).catch(() => {});
-      // Queue a review prompt for when the customer returns from the dialer.
-      savePendingReview({
-        providerId,
-        providerName,
-        contactReferenceId,
-      }).catch(() => {});
-      recordRecentContact({
-        providerId,
-        name: providerName,
-        contactReferenceId,
-        reviewed: false,
-      }).catch(() => {});
-      setPhase('share_offer');
-    } catch (err) {
-      if (err instanceof ApiValidationError && err.code === 'location_required') {
-        setPhase('need_location');
-        setErrorMessage(err.message);
-        return;
-      }
-      if (err instanceof ApiRateLimitError) {
-        setErrorMessage(
-          `You're calling too quickly. Please wait ${err.retryAfter} seconds before trying again.`,
-        );
-        setPhase('error');
-        return;
-      }
-      if (err instanceof ApiAuthError) {
-        if (err.code === 'token_expired') {
-          setErrorMessage('Call session expired. Please try again.');
-          setPhase('error');
-          return;
-        }
-        if (err.code === 'unauthenticated') {
-          goAuth();
-          return;
-        }
-        setErrorMessage(err.message);
-        setPhase('error');
-        return;
-      }
-      if (err instanceof ApiNetworkError) {
-        setErrorMessage(err.message);
-        setPhase('error');
-        return;
-      }
-      setErrorMessage("Couldn't connect. Check your internet and try again.");
-      setPhase('error');
+    } catch {
+      showManualFallback();
+      return;
     }
+
+    reportHandoffOutcome(result.handoff_token, 'unknown');
+    detectOutcome(result.handoff_token).catch(() => {});
+    savePendingReview({
+      providerId,
+      providerName,
+      contactReferenceId: result.contact_reference_id,
+    }).catch(() => {});
+    recordRecentContact({
+      providerId,
+      name: providerName,
+      contactReferenceId: result.contact_reference_id,
+      reviewed: false,
+    }).catch(() => {});
+    setPhase('share_offer');
   }, [
+    approximate_distance_km,
+    availability_label,
+    confirmCall,
     contactId,
     isAuthenticated,
     location,
-    navigation,
     providerId,
     providerName,
     serviceCategoryId,
   ]);
 
   const callEnabled =
-    Boolean(location) && phase !== 'checking' && phase !== 'share_offer';
+    Boolean(location) &&
+    !isProcessing &&
+    phase !== 'checking' &&
+    phase !== 'share_offer';
 
   const onShareLocation = async () => {
     if (!location) {
