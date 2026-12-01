@@ -107,13 +107,17 @@ jest.mock('@react-native-firebase/messaging', () => {
     AUTHORIZED: 1,
     PROVISIONAL: 2,
   };
-  const messaging = () => ({
+  const instance = {
     requestPermission: jest.fn(async () => AuthorizationStatus.AUTHORIZED),
+    hasPermission: jest.fn(async () => AuthorizationStatus.AUTHORIZED),
     getToken: jest.fn(async () => 'test-fcm-token'),
     onMessage: jest.fn(() => jest.fn()),
     onNotificationOpenedApp: jest.fn(() => jest.fn()),
     getInitialNotification: jest.fn(async () => null),
-  });
+    onTokenRefresh: jest.fn(() => jest.fn()),
+    setBackgroundMessageHandler: jest.fn(),
+  };
+  const messaging = () => instance;
   messaging.AuthorizationStatus = AuthorizationStatus;
   return {__esModule: true, default: messaging};
 });

@@ -15,7 +15,11 @@ import {LocationProvider} from './src/contexts/LocationContext';
 import {PushBootstrap} from './src/components/PushBootstrap';
 import {AppToast} from './src/components/AppToast';
 import {PAYSTACK_PUBLIC_KEY} from './src/config/paystack';
+import {configurePushAtLaunch} from './src/lib/fcm';
 import {RootNavigator} from './src/navigation/RootNavigator';
+
+// Idempotent with index.js — ensures module-scope registration in all entry paths.
+configurePushAtLaunch();
 
 function AppStatusBar() {
   const {mode, colors} = useTheme();

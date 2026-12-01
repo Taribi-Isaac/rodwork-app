@@ -2,33 +2,29 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CLIENT_ID</key>
-	<string>placeholder.apps.googleusercontent.com</string>
-	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.placeholder</string>
 	<key>API_KEY</key>
-	<string>REPLACE_WITH_REAL_FIREBASE_API_KEY</string>
+	<string>AIzaSyCdcyu4pbngE0pptF7qJS4f7-F8unR8AYE</string>
 	<key>GCM_SENDER_ID</key>
-	<string>000000000000</string>
+	<string>696324569860</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
 	<string>com.rodworkapp</string>
 	<key>PROJECT_ID</key>
-	<string>rodwork-placeholder</string>
+	<string>rodwork-a6dda</string>
 	<key>STORAGE_BUCKET</key>
-	<string>rodwork-placeholder.appspot.com</string>
+	<string>rodwork-a6dda.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
-	<false/>
+	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
-	<false/>
+	<false></false>
 	<key>IS_APPINVITE_ENABLED</key>
-	<false/>
+	<true></true>
 	<key>IS_GCM_ENABLED</key>
-	<true/>
+	<true></true>
 	<key>IS_SIGNIN_ENABLED</key>
-	<false/>
+	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:000000000000:ios:placeholder</string>
+	<string>1:696324569860:ios:ee7f149e9304c1b0e5ae51</string>
 </dict>
 </plist>

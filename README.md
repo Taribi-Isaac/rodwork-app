@@ -73,15 +73,35 @@ is unavailable):
 a developer reference only. The runtime source of truth is
 `dev-override.ts`. Update the LAN IP when the Mac changes networks.
 
+## Troubleshooting: Couldn't connect
+
+When the app shows a network error / "Couldn't reach the API", check these three causes in order:
+
+1. **Backend is down or bound to localhost only**
+   - Fix: from `backend/`, run  
+     `php artisan serve --host=0.0.0.0 --port=8000`  
+   - Confirm `curl http://127.0.0.1:8000/api/health` returns OK.
+
+2. **`adb reverse` is missing (physical Android)**
+   - Fix:  
+     `adb reverse tcp:8000 tcp:8000 && adb reverse tcp:8081 tcp:8081`  
+   - Or use the helper: `npm run android:device` (runs both reverses, then installs).
+   - Confirm with `adb reverse --list`.
+
+3. **Mac LAN IP changed (when using `DEV_API_BASE_URL_OVERRIDE`)**
+   - Fix: update `src/config/dev-override.ts` to the current Wi‑Fi IP  
+     (e.g. `http://192.168.x.x:8000`), rebuild, then reset override to `null` before committing.
+   - Prefer adb reverse over LAN IP when USB debugging works.
+
+Dev logs print `[api.dev] Failed to reach {url}. Tried: …` on network failures.
+
 ## Common issues
 
 - **Icon / label still says RodworkApp after install:** uninstall the app
   from the launcher, then reinstall via `npm run android` (Android may
   cache the previous label).
-- **Network request fails (localhost unreachable):** check
-  `adb devices -l` shows the device. If using wireless ADB, it may have
-  dropped — reconnect with `adb connect <ip>:<port>`, then re-run
-  `adb reverse tcp:8000 tcp:8000`.
+- **Network request fails (localhost unreachable):** see
+  [Troubleshooting: Couldn't connect](#troubleshooting-couldnt-connect).
 - **USB cable not detected as data cable:** try a different cable.
   Charge-only cables will not work for adb.
 
@@ -138,6 +158,26 @@ location). Verify no auth tokens leak into AsyncStorage in future code review.
 - [ ] WCAG 2.2 AA audit
 - [ ] TLS / production API base URL
 - [ ] OTP / login UI (M9b)
+
+## iOS Setup — Manual Steps Required
+
+Push notifications need a one-time Xcode capability / entitlements link
+(do **not** hand-edit `project.pbxproj` for this):
+
+1. Open `ios/RodworkApp.xcworkspace` in Xcode.
+2. Select the **RodworkApp** target → **Signing & Capabilities**.
+3. Add the **Push Notifications** capability if it is missing.
+4. Confirm **CODE_SIGN_ENTITLEMENTS** points to
+   `RodworkApp/RodworkApp.entitlements` (file already in the repo with
+   `aps-environment = development`).
+5. Confirm `ios/GoogleService-Info.plist` is the single Firebase iOS config
+   (bundle id `com.rodworkapp`). Add it to the app target’s **Copy Bundle
+   Resources** if Xcode does not already include it.
+6. Production builds should use `aps-environment = production` (Xcode
+   usually switches this via the Release configuration).
+
+Until those steps are done on a Mac with a valid Apple Developer team,
+iOS push will not deliver even if Android works.
 
 ## Tests
 

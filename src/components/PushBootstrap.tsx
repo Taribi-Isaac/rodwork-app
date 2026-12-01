@@ -4,11 +4,13 @@ import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../theme/ThemeProvider';
 import {
   attachPushListeners,
+  checkNotificationPermission,
   enablePushNotifications,
-  getNotificationPermissionPref,
-  routeForPushType,
+  openNotificationSettings,
+  registerFcmTokenIfPermitted,
   setNotificationPermissionPref,
   type PushPayload,
+  routeForPushType,
 } from '../lib/fcm';
 import {
   navigateToIncomingCall,
@@ -22,6 +24,7 @@ export function PushBootstrap() {
   const {isAuthenticated, isLoading} = useAuth();
   const {colors, tokens} = useTheme();
   const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [needsSettingsHint, setNeedsSettingsHint] = useState(false);
   const [banner, setBanner] = useState<{
     title: string;
     body: string;
@@ -34,6 +37,8 @@ export function PushBootstrap() {
       navigateToIncomingCall();
     } else if (route === 'availability_reminder') {
       navigateToProviderHome();
+    } else if (typeof __DEV__ !== 'undefined' && __DEV__ && payload.type) {
+      console.log('[push] unhandled notification type', payload.type);
     }
   }, []);
 
@@ -44,15 +49,17 @@ export function PushBootstrap() {
 
     let cancelled = false;
     (async () => {
-      const pref = await getNotificationPermissionPref();
+      const live = await checkNotificationPermission();
       if (cancelled) {
         return;
       }
-      if (pref === 'unknown') {
-        setShowPermissionModal(true);
-      } else if (pref === 'granted') {
-        await enablePushNotifications();
+      if (live === 'granted') {
+        setShowPermissionModal(false);
+        setNeedsSettingsHint(false);
+        await registerFcmTokenIfPermitted();
+        return;
       }
+      setShowPermissionModal(true);
     })().catch(() => {});
 
     const unsubs = attachPushListeners({
@@ -87,12 +94,22 @@ export function PushBootstrap() {
   }, [banner]);
 
   const onEnable = async () => {
+    const result = await enablePushNotifications();
+    if (result.success) {
+      setNeedsSettingsHint(false);
+      setShowPermissionModal(false);
+      return;
+    }
+    if (result.needsSettings) {
+      setNeedsSettingsHint(true);
+      return;
+    }
     setShowPermissionModal(false);
-    await enablePushNotifications();
   };
 
   const onNotNow = async () => {
     setShowPermissionModal(false);
+    setNeedsSettingsHint(false);
     await setNotificationPermissionPref('denied');
   };
 
@@ -152,24 +169,52 @@ export function PushBootstrap() {
               Rodwork uses notifications to alert you when customers call. You
               can turn this off anytime.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Enable Notifications"
-              testID="enable-notifications"
-              onPress={() => {
-                onEnable().catch(() => {});
-              }}
-              style={[
-                styles.primaryBtn,
-                {
-                  backgroundColor: colors.brandDeepBlue,
-                  minHeight: tokens.touch.minTouch,
-                },
-              ]}>
-              <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
-                Enable Notifications
-              </Text>
-            </Pressable>
+            {needsSettingsHint ? (
+              <>
+                <Text
+                  style={{color: colors.textPrimary, marginBottom: 12}}
+                  testID="notification-settings-hint">
+                  Please enable notifications in Settings.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Settings"
+                  testID="open-notification-settings"
+                  onPress={() => {
+                    openNotificationSettings().catch(() => {});
+                  }}
+                  style={[
+                    styles.primaryBtn,
+                    {
+                      backgroundColor: colors.brandDeepBlue,
+                      minHeight: tokens.touch.minTouch,
+                    },
+                  ]}>
+                  <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                    Open Settings
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Enable Notifications"
+                testID="enable-notifications"
+                onPress={() => {
+                  onEnable().catch(() => {});
+                }}
+                style={[
+                  styles.primaryBtn,
+                  {
+                    backgroundColor: colors.brandDeepBlue,
+                    minHeight: tokens.touch.minTouch,
+                  },
+                ]}>
+                <Text style={{color: colors.textOnBrand, fontWeight: '700'}}>
+                  Enable Notifications
+                </Text>
+              </Pressable>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Not Now"

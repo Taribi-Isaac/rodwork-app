@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {useAuth} from '../contexts/AuthContext';
 import {
   cancelAccountClosure,
@@ -18,8 +18,10 @@ import {
   verifyUserRecoveryEmail,
 } from '../lib/api';
 import {
+  checkNotificationPermission,
   enablePushNotifications,
-  getNotificationPermissionPref,
+  openNotificationSettings,
+  type LiveNotificationPermission,
 } from '../lib/fcm';
 import {maskPhone} from '../lib/phone';
 import {showError, showSuccess} from '../lib/toast';
@@ -55,7 +57,8 @@ export function AccountScreen() {
   const [otherReason, setOtherReason] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
-  const [notificationsOff, setNotificationsOff] = useState(false);
+  const [notificationLive, setNotificationLive] =
+    useState<LiveNotificationPermission | null>(null);
   const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
   const [recoveryVerifiedAt, setRecoveryVerifiedAt] = useState<string | null>(
     null,
@@ -66,10 +69,14 @@ export function AccountScreen() {
   const [emailSent, setEmailSent] = useState(false);
   const [emailBusy, setEmailBusy] = useState(false);
 
-  const refreshNotificationPref = useCallback(async () => {
-    const pref = await getNotificationPermissionPref();
-    setNotificationsOff(pref === 'denied');
-  }, []);
+  const refreshNotificationLive = useCallback(async () => {
+    if (!isAuthenticated) {
+      setNotificationLive(null);
+      return;
+    }
+    const live = await checkNotificationPermission();
+    setNotificationLive(live);
+  }, [isAuthenticated]);
 
   const refreshRecoveryEmail = useCallback(async () => {
     if (!isAuthenticated) {
@@ -87,10 +94,39 @@ export function AccountScreen() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      refreshNotificationPref().catch(() => {});
+      refreshNotificationLive().catch(() => {});
       refreshRecoveryEmail().catch(() => {});
     }
-  }, [isAuthenticated, refreshNotificationPref, refreshRecoveryEmail]);
+  }, [isAuthenticated, refreshNotificationLive, refreshRecoveryEmail]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated) {
+        return;
+      }
+      refreshNotificationLive().catch(() => {});
+    }, [isAuthenticated, refreshNotificationLive]),
+  );
+
+  const notificationsOff =
+    notificationLive === 'denied' || notificationLive === 'not_determined';
+
+  const onEnableNotifications = async () => {
+    const live = await checkNotificationPermission();
+    if (live === 'not_determined') {
+      const result = await enablePushNotifications();
+      if (result.needsSettings) {
+        await openNotificationSettings();
+      }
+      await refreshNotificationLive();
+      return;
+    }
+    if (live === 'denied') {
+      await openNotificationSettings();
+      return;
+    }
+    await refreshNotificationLive();
+  };
 
   const openRecoveryModal = (prefill?: string) => {
     setEmailDraft(prefill ?? recoveryEmail ?? '');
@@ -269,19 +305,22 @@ export function AccountScreen() {
                 },
               ]}
               testID="notifications-off-note">
-              <Text style={{color: colors.textPrimary}}>
-                Notifications are off. You may miss customer calls.
+              <Text
+                style={{color: colors.textPrimary}}
+                testID="notifications-off-copy">
+                {currentRole === 'provider'
+                  ? 'Notifications are off. You may miss customer calls and job requests.'
+                  : 'Notifications are off. You may miss call alerts from providers.'}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Enable"
+                accessibilityLabel="Enable notifications"
                 testID="account-enable-notifications"
+                hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                 onPress={() => {
-                  enablePushNotifications()
-                    .then(() => refreshNotificationPref())
-                    .catch(() => {});
+                  onEnableNotifications().catch(() => {});
                 }}
-                style={{marginTop: 8}}>
+                style={{marginTop: 8, minHeight: tokens.touch.minTouch, justifyContent: 'center'}}>
                 <Text style={{color: colors.brandDeepBlue, fontWeight: '800'}}>
                   Enable
                 </Text>

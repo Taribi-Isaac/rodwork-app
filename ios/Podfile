@@ -8,8 +8,8 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-# Firebase (RNFirebase) — replace ios/GoogleService-Info.plist with the real
-# Firebase console download before enabling push in production builds.
+# Firebase (RNFirebase) — source of truth is ios/GoogleService-Info.plist
+# (real Firebase console download). Do not add a second copy under RodworkApp/.
 $RNFirebaseAsStaticFramework = true
 
 linkage = ENV['USE_FRAMEWORKS']
