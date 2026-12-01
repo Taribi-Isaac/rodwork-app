@@ -211,13 +211,10 @@ test('authorizeCall allow → handoff → Linking.openURL', async () => {
   expect(api.reportHandoffOutcome).toHaveBeenCalledWith('ho_1', 'unknown');
   const {detectOutcome} = require('../src/lib/handoffOutcome');
   expect(detectOutcome).toHaveBeenCalledWith('ho_1');
-  expect(nav.popToTop).not.toHaveBeenCalled();
-  expect(
+  expect(nav.goBack).toHaveBeenCalled();
+  expect(() =>
     tree.root.findByProps({testID: 'callgate-share-offer'}),
-  ).toBeTruthy();
-  expect(
-    tree.root.findByProps({testID: 'callgate-share-location'}),
-  ).toBeTruthy();
+  ).toThrow();
   openURL.mockRestore();
 });
 
@@ -418,7 +415,7 @@ test('not authenticated navigates to auth stack', async () => {
   );
 });
 
-test('after share, link modal stays until Done (no auto popToTop)', async () => {
+test('successful call does not show review or share prompts', async () => {
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
   jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
   (api.authorizeCall as jest.Mock).mockResolvedValue({
@@ -432,10 +429,6 @@ test('after share, link modal stays until Done (no auto popToTop)', async () => 
     dialler_handoff_state: 'attempted',
     handoff_token: 'ho_share',
   });
-  (api.createLocationShare as jest.Mock).mockResolvedValue({
-    ok: true,
-    data: {share_token: 'tok_abc', expires_at: new Date(Date.now() + 3600000).toISOString()},
-  });
 
   const tree = await renderAuthedWithLocation();
   await ReactTestRenderer.act(async () => {
@@ -443,32 +436,13 @@ test('after share, link modal stays until Done (no auto popToTop)', async () => 
   });
   await flush();
 
-  await ReactTestRenderer.act(async () => {
-    tree.root.findByProps({testID: 'callgate-share-location'}).props.onPress();
-  });
-  expect(
+  expect(nav.goBack).toHaveBeenCalled();
+  expect(() =>
+    tree.root.findByProps({testID: 'callgate-share-offer'}),
+  ).toThrow();
+  expect(() =>
     tree.root.findByProps({testID: 'callgate-share-modal'}),
-  ).toBeTruthy();
-
-  await ReactTestRenderer.act(async () => {
-    await tree.root.findByProps({testID: 'callgate-confirm-share'}).props.onPress();
-  });
-  await flush();
-  await flush();
-
-  expect(api.createLocationShare).toHaveBeenCalled();
-  expect(nav.popToTop).not.toHaveBeenCalled();
-  expect(
-    tree.root.findByProps({testID: 'callgate-share-link-modal'}),
-  ).toBeTruthy();
-  expect(
-    tree.root.findByProps({testID: 'callgate-share-link-modal-link'}).props
-      .value,
-  ).toContain('tok_abc');
-
-  await ReactTestRenderer.act(async () => {
-    tree.root.findByProps({testID: 'callgate-share-link-modal-done'}).props.onPress();
-  });
-  expect(nav.popToTop).toHaveBeenCalledTimes(1);
+  ).toThrow();
+  expect(api.createLocationShare).not.toHaveBeenCalled();
   openURL.mockRestore();
 });

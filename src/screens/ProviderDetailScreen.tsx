@@ -1,8 +1,6 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
-  AppState,
-  type AppStateStatus,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -18,14 +16,12 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {AreaPickerModal} from '../components/AreaPickerModal';
 import {CallConfirmationSheet} from '../components/CallConfirmationSheet';
-import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {ReportModal} from '../components/ReportModal';
 import {useAuth} from '../contexts/AuthContext';
 import {useLocationContext} from '../contexts/LocationContext';
 import {useCallAuthorisation} from '../hooks/useCallAuthorisation';
 import {useTheme} from '../theme/ThemeProvider';
 import {
-  createLocationShare,
   fetchPublicProvider,
   formatDistanceKm,
   reportHandoffOutcome,
@@ -34,21 +30,13 @@ import {
 import {detectOutcome} from '../lib/handoffOutcome';
 import {normalizeTelUri} from './CallGateScreen';
 import {type SearchLocation} from '../lib/location';
-import {trackingLinkForToken} from '../lib/locationShare';
-import {savePendingReview} from '../lib/pendingReview';
-import {
-  attachLocationShareToRecentContact,
-  recordRecentContact,
-} from '../lib/recentContacts';
+import {recordRecentContact} from '../lib/recentContacts';
 import {showError} from '../lib/toast';
 import {PremiumBadge} from '../components/PremiumBadge';
 import {ProviderAvatar} from '../components/ProviderAvatar';
 import type {DiscoverStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<DiscoverStackParamList, 'ProviderDetail'>;
-
-const SHARE_DURATIONS = [15, 30, 60, 120] as const;
-type ShareDuration = (typeof SHARE_DURATIONS)[number];
 
 function starLabel(rating: number | null | undefined): string {
   if (rating == null || Number.isNaN(rating)) {
@@ -66,8 +54,7 @@ function starLabel(rating: number | null | undefined): string {
 export function ProviderDetailScreen({navigation, route}: Props) {
   const {colors, tokens} = useTheme();
   const {isAuthenticated} = useAuth();
-  const {setLocation: setSharedLocation, location: sharedLocation} =
-    useLocationContext();
+  const {setLocation: setSharedLocation} = useLocationContext();
   const {confirmCall, isProcessing} = useCallAuthorisation();
   const {provider, service_category_id: serviceCategoryId} = route.params;
   const [reportOpen, setReportOpen] = useState(false);
@@ -80,13 +67,6 @@ export function ProviderDetailScreen({navigation, route}: Props) {
   const [denyOpen, setDenyOpen] = useState(false);
   const [denyLabel, setDenyLabel] = useState<string | null>(null);
   const [denyReason, setDenyReason] = useState<string | null>(null);
-  const [shareOfferOpen, setShareOfferOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [linkModalOpen, setLinkModalOpen] = useState(false);
-  const [shareDuration, setShareDuration] = useState<ShareDuration>(30);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareLink, setShareLink] = useState<string | null>(null);
-  const awaitShareReturnRef = useRef(false);
 
   useEffect(() => {
     recordRecentContact({
@@ -117,17 +97,6 @@ export function ProviderDetailScreen({navigation, route}: Props) {
       cancelled = true;
     };
   }, [provider.provider_id]);
-
-  useEffect(() => {
-    const onChange = (next: AppStateStatus) => {
-      if (next === 'active' && awaitShareReturnRef.current) {
-        awaitShareReturnRef.current = false;
-        setShareOfferOpen(true);
-      }
-    };
-    const sub = AppState.addEventListener('change', onChange);
-    return () => sub.remove();
-  }, []);
 
   const displayName = detail?.display_name ?? provider.display_name ?? 'Provider';
   const availability =
@@ -203,11 +172,6 @@ export function ProviderDetailScreen({navigation, route}: Props) {
 
     reportHandoffOutcome(result.handoff_token, 'unknown');
     detectOutcome(result.handoff_token).catch(() => {});
-    savePendingReview({
-      providerId: provider.provider_id,
-      providerName: displayName,
-      contactReferenceId: result.contact_reference_id,
-    }).catch(() => {});
     recordRecentContact({
       providerId: provider.provider_id,
       name: displayName,
@@ -215,42 +179,8 @@ export function ProviderDetailScreen({navigation, route}: Props) {
       reviewed: false,
     }).catch(() => {});
 
+    // ROD-PO-UX-AMD-002: no auto review / location prompts.
     setSheetOpen(false);
-    awaitShareReturnRef.current = true;
-  };
-
-  const onShareLocation = async () => {
-    const loc = sharedLocation;
-    if (!loc) {
-      setShareOfferOpen(false);
-      setPickerOpen(true);
-      return;
-    }
-    setShareBusy(true);
-    try {
-      const created = await createLocationShare({
-        provider_id: provider.provider_id,
-        duration_minutes: shareDuration,
-        lat: loc.lat,
-        lng: loc.lng,
-      });
-      if (!created.ok) {
-        showError(created.error.message);
-        return;
-      }
-      const link = trackingLinkForToken(created.data.share_token);
-      setShareLink(link);
-      await attachLocationShareToRecentContact({
-        providerId: provider.provider_id,
-        token: created.data.share_token,
-        expiresAt: created.data.expires_at,
-      });
-      setShareModalOpen(false);
-      setShareOfferOpen(false);
-      setLinkModalOpen(true);
-    } finally {
-      setShareBusy(false);
-    }
   };
 
   const onAreaSelected = async (selected: {
@@ -672,144 +602,6 @@ export function ProviderDetailScreen({navigation, route}: Props) {
           </View>
         </Modal>
 
-        <Modal
-          visible={shareOfferOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShareOfferOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <View
-              style={[styles.modalCard, {backgroundColor: colors.surface}]}
-              testID="detail-share-offer">
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  fontWeight: '800',
-                  fontSize: 18,
-                  marginBottom: 8,
-                }}>
-                Need the provider to find you?
-              </Text>
-              <Text style={{color: colors.textSecondary, marginBottom: 16}}>
-                Share a temporary location pin with {displayName}.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Share Location"
-                testID="detail-share-location"
-                onPress={() => {
-                  setShareOfferOpen(false);
-                  setShareModalOpen(true);
-                }}
-                style={[
-                  styles.callBtn,
-                  {
-                    backgroundColor: colors.brandDeepBlue,
-                    minHeight: tokens.touch.minTouch,
-                    marginBottom: 8,
-                  },
-                ]}>
-                <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
-                  Share Location
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="No thanks"
-                onPress={() => setShareOfferOpen(false)}
-                style={{minHeight: tokens.touch.minTouch, alignItems: 'center'}}>
-                <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-                  No thanks
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
-
-        <Modal
-          visible={shareModalOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShareModalOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <View
-              style={[styles.modalCard, {backgroundColor: colors.surface}]}
-              testID="detail-share-modal">
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  fontWeight: '800',
-                  fontSize: 18,
-                  marginBottom: 8,
-                }}>
-                How long should we share?
-              </Text>
-              <View style={styles.durationRow}>
-                {SHARE_DURATIONS.map(minutes => {
-                  const selected = shareDuration === minutes;
-                  return (
-                    <Pressable
-                      key={minutes}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${minutes} minutes`}
-                      onPress={() => setShareDuration(minutes)}
-                      style={[
-                        styles.durationChip,
-                        {
-                          borderColor: selected
-                            ? colors.brandDeepBlue
-                            : colors.border,
-                          backgroundColor: selected
-                            ? colors.brandCyan
-                            : colors.surfaceMuted,
-                        },
-                      ]}>
-                      <Text
-                        style={{
-                          color: colors.brandDeepBlue,
-                          fontWeight: '800',
-                        }}>
-                        {minutes}m
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Confirm share location"
-                disabled={shareBusy}
-                onPress={() => {
-                  onShareLocation().catch(() => {});
-                }}
-                style={[
-                  styles.callBtn,
-                  {
-                    backgroundColor: colors.brandDeepBlue,
-                    minHeight: tokens.touch.minTouch,
-                    marginTop: 16,
-                    opacity: shareBusy ? 0.7 : 1,
-                  },
-                ]}>
-                {shareBusy ? (
-                  <ActivityIndicator color={colors.textOnBrand} />
-                ) : (
-                  <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
-                    Share Location
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
-
-        <LocationShareLinkModal
-          visible={linkModalOpen && Boolean(shareLink)}
-          providerName={displayName}
-          shareLink={shareLink ?? ''}
-          testID="detail-share-link-modal"
-          onDone={() => setLinkModalOpen(false)}
-        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -923,18 +715,5 @@ const styles = StyleSheet.create({
   modalCard: {
     borderRadius: 16,
     padding: 20,
-  },
-  durationRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  durationChip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minWidth: 64,
-    alignItems: 'center',
   },
 });

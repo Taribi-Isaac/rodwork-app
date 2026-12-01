@@ -316,6 +316,36 @@ test('Recent Contacts Share Location opens duration modal', async () => {
   ).toBeTruthy();
 });
 
+test('Recent Contacts Leave Review opens for contact with reference', async () => {
+  await clearRecentContacts();
+  await recordRecentContact({
+    providerId: 55,
+    name: 'Reviewable Ada',
+    contactReferenceId: 901,
+    reviewed: false,
+  });
+
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(
+      wrap(
+        <SeededAuth>
+          <RecentContactsScreen />
+        </SeededAuth>,
+      ),
+    );
+  });
+  await flush();
+  await flush();
+
+  const leaveBtn = tree!.root.findByProps({testID: 'leave-review-55'});
+  expect(leaveBtn).toBeTruthy();
+  await ReactTestRenderer.act(async () => {
+    leaveBtn.props.onPress();
+  });
+  expect(tree!.root.findByProps({testID: 'review-modal'})).toBeTruthy();
+});
+
 test('Recent Contacts share success shows persistent link modal', async () => {
   await clearRecentContacts();
   await recordRecentContact({

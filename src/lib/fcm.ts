@@ -307,9 +307,15 @@ export function configurePushAtLaunch(): void {
   pushLaunchConfigured = true;
 
   try {
-    messaging().setBackgroundMessageHandler(async (_remoteMessage) => {
-      // OS displays the notification; no-op is correct.
-      return;
+    messaging().setBackgroundMessageHandler(async remoteMessage => {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log(
+          '[fcm.background] Message received:',
+          remoteMessage.messageId,
+        );
+      }
+      // OS displays the notification; resolve to satisfy FCM.
+      return Promise.resolve();
     });
   } catch {
     // Native module may be unavailable in tests / web.

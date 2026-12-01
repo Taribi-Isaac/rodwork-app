@@ -13,13 +13,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {AreaPickerModal} from '../components/AreaPickerModal';
-import {LocationShareLinkModal} from '../components/LocationShareLinkModal';
 import {useAuth} from '../contexts/AuthContext';
-import {
-  createLocationShare,
-  formatDistanceKm,
-  reportHandoffOutcome,
-} from '../lib/api';
+import {formatDistanceKm, reportHandoffOutcome} from '../lib/api';
 import {detectOutcome} from '../lib/handoffOutcome';
 import {useLocationContext} from '../contexts/LocationContext';
 import {useCallAuthorisation} from '../hooks/useCallAuthorisation';
@@ -30,13 +25,7 @@ import {
   requestLocationPermission,
   type SearchLocation,
 } from '../lib/location';
-import {savePendingReview} from '../lib/pendingReview';
-import {
-  attachLocationShareToRecentContact,
-  recordRecentContact,
-} from '../lib/recentContacts';
-import {trackingLinkForToken} from '../lib/locationShare';
-import {showError} from '../lib/toast';
+import {recordRecentContact} from '../lib/recentContacts';
 import type {DiscoverStackParamList} from '../navigation/types';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -50,11 +39,7 @@ type GatePhase =
   | 'need_location'
   | 'deny'
   | 'error'
-  | 'dialer_fallback'
-  | 'share_offer';
-
-const SHARE_DURATIONS = [15, 30, 60, 120] as const;
-type ShareDuration = (typeof SHARE_DURATIONS)[number];
+  | 'dialer_fallback';
 
 /** Normalize backend tel_uri to a clean dialler URL. */
 export function normalizeTelUri(telUri: string): string {
@@ -110,11 +95,6 @@ export function CallGateScreen({navigation, route}: Props) {
     null,
   );
   const [copied, setCopied] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [linkModalOpen, setLinkModalOpen] = useState(false);
-  const [shareDuration, setShareDuration] = useState<ShareDuration>(30);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareLink, setShareLink] = useState<string | null>(null);
   const [contactId, setContactId] = useState<number | null>(
     initialContactId ?? null,
   );
@@ -273,18 +253,15 @@ export function CallGateScreen({navigation, route}: Props) {
 
     reportHandoffOutcome(result.handoff_token, 'unknown');
     detectOutcome(result.handoff_token).catch(() => {});
-    savePendingReview({
-      providerId,
-      providerName,
-      contactReferenceId: result.contact_reference_id,
-    }).catch(() => {});
     recordRecentContact({
       providerId,
       name: providerName,
       contactReferenceId: result.contact_reference_id,
       reviewed: false,
     }).catch(() => {});
-    setPhase('share_offer');
+    // ROD-PO-UX-AMD-002: no auto review / location prompts — return to prior screen.
+    setPhase('ready');
+    navigation.goBack();
   }, [
     approximate_distance_km,
     availability_label,
@@ -292,49 +269,14 @@ export function CallGateScreen({navigation, route}: Props) {
     contactId,
     isAuthenticated,
     location,
+    navigation,
     providerId,
     providerName,
     serviceCategoryId,
   ]);
 
   const callEnabled =
-    Boolean(location) &&
-    !isProcessing &&
-    phase !== 'checking' &&
-    phase !== 'share_offer';
-
-  const onShareLocation = async () => {
-    if (!location) {
-      setErrorMessage('We need your location to share it with the provider.');
-      return;
-    }
-    setShareBusy(true);
-    setErrorMessage(null);
-    try {
-      const result = await createLocationShare({
-        provider_id: providerId,
-        duration_minutes: shareDuration,
-        lat: location.lat,
-        lng: location.lng,
-      });
-      if (!result.ok) {
-        showError(result.error.message);
-        setErrorMessage(result.error.message);
-        return;
-      }
-      const link = trackingLinkForToken(result.data.share_token);
-      setShareLink(link);
-      await attachLocationShareToRecentContact({
-        providerId,
-        token: result.data.share_token,
-        expiresAt: result.data.expires_at,
-      });
-      setShareModalOpen(false);
-      setLinkModalOpen(true);
-    } finally {
-      setShareBusy(false);
-    }
-  };
+    Boolean(location) && !isProcessing && phase !== 'checking';
 
   return (
     <SafeAreaView
@@ -344,52 +286,7 @@ export function CallGateScreen({navigation, route}: Props) {
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled">
-        {phase === 'share_offer' ? (
-          <View style={styles.shareOffer} testID="callgate-share-offer">
-            <Text
-              style={{
-                color: colors.textPrimary,
-                fontSize: tokens.typography.sizeLg,
-                fontWeight: '800',
-                marginBottom: 8,
-              }}>
-              Need the provider to find you?
-            </Text>
-            <Text style={{color: colors.textSecondary, marginBottom: 20}}>
-              Share a temporary location pin with {providerName}. You can stop
-              sharing anytime from Recent Contacts.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Share Location"
-              testID="callgate-share-location"
-              onPress={() => setShareModalOpen(true)}
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: colors.brandDeepBlue,
-                  minHeight: Math.max(56, tokens.touch.minTouch),
-                  marginBottom: 12,
-                },
-              ]}>
-              <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
-                Share Location
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="No thanks"
-              testID="callgate-share-skip"
-              onPress={() => navigation.popToTop()}
-              style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
-              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-                No thanks
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {phase !== 'share_offer' && (phase === 'need_location' || !location) ? (
+        {phase === 'need_location' || !location ? (
           <View
             style={[
               styles.banner,
@@ -462,65 +359,59 @@ export function CallGateScreen({navigation, route}: Props) {
           </Text>
         </View>
 
-        {phase !== 'share_offer' ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Call provider."
-              accessibilityState={{disabled: !callEnabled}}
-              disabled={!callEnabled}
-              onPress={runCall}
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: callEnabled
-                    ? colors.brandDeepBlue
-                    : colors.border,
-                  minHeight: Math.max(56, tokens.touch.minTouch),
-                  opacity: callEnabled ? 1 : 0.6,
-                },
-              ]}
-              testID="callgate-call-now">
-              {phase === 'checking' ? (
-                <ActivityIndicator color={colors.textOnBrand} />
-              ) : (
-                <Text
-                  style={{
-                    color: callEnabled
-                      ? colors.textOnBrand
-                      : colors.textSecondary,
-                    fontWeight: '700',
-                    fontSize: 18,
-                  }}>
-                  {phase === 'checking'
-                    ? 'Checking availability…'
-                    : 'Call Now'}
-                </Text>
-              )}
-            </Pressable>
-
-            {phase === 'checking' ? (
-              <Text
-                style={{
-                  color: colors.textSecondary,
-                  textAlign: 'center',
-                  marginTop: 12,
-                }}
-                testID="callgate-checking">
-                Checking availability…
-              </Text>
-            ) : null}
-
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Call provider."
+          accessibilityState={{disabled: !callEnabled}}
+          disabled={!callEnabled}
+          onPress={runCall}
+          style={[
+            styles.callBtn,
+            {
+              backgroundColor: callEnabled
+                ? colors.brandDeepBlue
+                : colors.border,
+              minHeight: Math.max(56, tokens.touch.minTouch),
+              opacity: callEnabled ? 1 : 0.6,
+            },
+          ]}
+          testID="callgate-call-now">
+          {phase === 'checking' ? (
+            <ActivityIndicator color={colors.textOnBrand} />
+          ) : (
             <Text
-              style={[
-                styles.explain,
-                {color: colors.textSecondary, flexWrap: 'wrap'},
-              ]}>
-              You&apos;ll be connected directly with the provider. Rodwork does
-              not manage bookings, payments, or jobs.
+              style={{
+                color: callEnabled
+                  ? colors.textOnBrand
+                  : colors.textSecondary,
+                fontWeight: '700',
+                fontSize: 18,
+              }}>
+              {phase === 'checking' ? 'Checking availability…' : 'Call Now'}
             </Text>
-          </>
+          )}
+        </Pressable>
+
+        {phase === 'checking' ? (
+          <Text
+            style={{
+              color: colors.textSecondary,
+              textAlign: 'center',
+              marginTop: 12,
+            }}
+            testID="callgate-checking">
+            Checking availability…
+          </Text>
         ) : null}
+
+        <Text
+          style={[
+            styles.explain,
+            {color: colors.textSecondary, flexWrap: 'wrap'},
+          ]}>
+          You&apos;ll be connected directly with the provider. Rodwork does not
+          manage bookings, payments, or jobs.
+        </Text>
 
         {phase === 'dialer_fallback' && dialerFallbackDisplay ? (
           <View
@@ -608,120 +499,16 @@ export function CallGateScreen({navigation, route}: Props) {
           </View>
         ) : null}
 
-        {phase !== 'share_offer' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Not now"
-            onPress={() => navigation.goBack()}
-            style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
-            <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-              Not now
-            </Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Not now"
+          onPress={() => navigation.goBack()}
+          style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
+          <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
+            Not now
+          </Text>
+        </Pressable>
       </ScrollView>
-
-      <Modal
-        visible={shareModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShareModalOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[styles.modalCard, {backgroundColor: colors.surface}]}
-            testID="callgate-share-modal">
-            <Text
-              style={{
-                color: colors.textPrimary,
-                fontWeight: '800',
-                fontSize: 18,
-                marginBottom: 8,
-              }}>
-              How long should we share?
-            </Text>
-            <Text style={{color: colors.textSecondary, marginBottom: 16}}>
-              Default is 30 minutes. Maximum is 120 minutes.
-            </Text>
-            <View style={styles.durationRow}>
-              {SHARE_DURATIONS.map(minutes => {
-                const selected = shareDuration === minutes;
-                return (
-                  <Pressable
-                    key={minutes}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${minutes} minutes`}
-                    testID={`share-duration-${minutes}`}
-                    onPress={() => setShareDuration(minutes)}
-                    style={[
-                      styles.durationChip,
-                      {
-                        borderColor: selected
-                          ? colors.brandDeepBlue
-                          : colors.border,
-                        backgroundColor: selected
-                          ? colors.brandCyan
-                          : colors.surfaceMuted,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        color: colors.brandDeepBlue,
-                        fontWeight: '800',
-                      }}>
-                      {minutes}m
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Confirm share location"
-              testID="callgate-confirm-share"
-              disabled={shareBusy}
-              onPress={() => {
-                onShareLocation().catch(() => {});
-              }}
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: colors.brandDeepBlue,
-                  minHeight: tokens.touch.minTouch,
-                  marginTop: 16,
-                  opacity: shareBusy ? 0.7 : 1,
-                },
-              ]}>
-              {shareBusy ? (
-                <ActivityIndicator color={colors.textOnBrand} />
-              ) : (
-                <Text style={{color: colors.textOnBrand, fontWeight: '800'}}>
-                  Share Location
-                </Text>
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-              onPress={() => setShareModalOpen(false)}
-              style={[styles.notNow, {minHeight: tokens.touch.minTouch}]}>
-              <Text style={{color: colors.brandDeepBlue, fontWeight: '600'}}>
-                Cancel
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <LocationShareLinkModal
-        visible={linkModalOpen && Boolean(shareLink)}
-        providerName={providerName}
-        shareLink={shareLink ?? ''}
-        testID="callgate-share-link-modal"
-        onDone={() => {
-          setLinkModalOpen(false);
-          navigation.popToTop();
-        }}
-      />
 
       <Modal
         visible={phase === 'deny'}
@@ -883,21 +670,5 @@ const styles = StyleSheet.create({
   modalCard: {
     borderRadius: 16,
     padding: 20,
-  },
-  shareOffer: {
-    marginBottom: 16,
-  },
-  durationRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  durationChip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minWidth: 64,
-    alignItems: 'center',
   },
 });
