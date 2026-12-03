@@ -76,13 +76,15 @@ export function LoginPhoneScreen({navigation, route}: Props) {
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled">
-        <Text
+
+          {/* Leave this part commented for now */}
+       {/*  <Text
           style={[
             styles.brand,
             {color: colors.brandDeepBlue, fontSize: tokens.typography.sizeLg},
           ]}>
           Rodwork
-        </Text>
+        </Text> */}
         <Text
           style={[
             styles.title,
@@ -120,7 +122,7 @@ export function LoginPhoneScreen({navigation, route}: Props) {
               setNational(text);
               setError(null);
             }}
-            placeholder="801 234 5678"
+            placeholder="Enter your phone number"
             placeholderTextColor={colors.textPlaceholder}
             keyboardType="phone-pad"
             accessibilityLabel="Phone number"
