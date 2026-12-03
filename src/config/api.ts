@@ -1,5 +1,6 @@
 import {Platform} from 'react-native';
 import {DEV_API_BASE_URL_OVERRIDE} from './dev-override';
+import {resolveProductionApiBaseUrl} from './production';
 
 export type ApiPlatformInfo = {
   OS: string;
@@ -45,7 +46,7 @@ export function listDevApiCandidates(
  *  4. iOS → localhost:8000
  *  5. Unknown → localhost:8000 + warn
  *
- * Production: unset until build-time env is wired.
+ * Production: process.env.API_BASE_URL, else https://api.rodworkapp.com.
  */
 export function resolveApiBaseUrl(
   platform: ApiPlatformInfo,
@@ -53,11 +54,12 @@ export function resolveApiBaseUrl(
   override: string | null = DEV_API_BASE_URL_OVERRIDE,
 ): string | undefined {
   if (!isDev) {
-    // TODO: read real API host from a build-time env var; leave unset for now.
-    console.warn(
-      '[api] Production API_BASE_URL is unset; configure a build-time env var.',
-    );
-    return undefined;
+    return resolveProductionApiBaseUrl({
+      API_BASE_URL:
+        typeof process !== 'undefined' && process.env
+          ? process.env.API_BASE_URL
+          : null,
+    });
   }
 
   const candidates = listDevApiCandidates(platform, override);

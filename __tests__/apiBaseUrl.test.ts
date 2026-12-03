@@ -60,15 +60,12 @@ test('unknown platform falls back to localhost and warns', () => {
   expect(warn).toHaveBeenCalled();
 });
 
-test('Production returns undefined and warns', () => {
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+test('Production resolves to api.rodworkapp.com fallback', () => {
   expect(
     resolveApiBaseUrl(
       {OS: 'android', constants: {Brand: 'generic', Model: 'sdk'}},
       false,
       null,
     ),
-  ).toBeUndefined();
-  expect(warn).toHaveBeenCalled();
-  expect(String(warn.mock.calls[0]?.[0])).toMatch(/Production API_BASE_URL/i);
+  ).toBe('https://api.rodworkapp.com');
 });

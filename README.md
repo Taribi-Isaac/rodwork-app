@@ -179,6 +179,35 @@ Push notifications need a one-time Xcode capability / entitlements link
 Until those steps are done on a Mac with a valid Apple Developer team,
 iOS push will not deliver even if Android works.
 
+## Signed Android App Bundle (Play Store)
+
+Package id: `com.rodworkapp`. Production API: `https://api.rodworkapp.com`
+(`src/config/production.ts` fallback; override with build-time `API_BASE_URL` if needed).
+
+SDK targets (root `android/build.gradle`): `minSdkVersion=24`, `compileSdkVersion=36`, `targetSdkVersion=36`.
+
+### Prerequisites (PO)
+
+1. Release keystore file available on the build machine (never commit the keystore or passwords).
+2. `android/keystore.properties` (gitignored) must exist with the keys expected by
+   `android/app/build.gradle` release signing:
+   - `storeFile` (path to the release `.keystore` / `.jks`)
+   - `storePassword`
+   - `keyAlias`
+   - `keyPassword`
+3. Confirm `google-services.json` is present for the release build (secure channel; not committed).
+
+### Generate the signed AAB
+
+```bash
+cd app/android
+./gradlew bundleRelease
+```
+
+Output (typical): `app/build/outputs/bundle/release/app-release.aab`.
+
+Upload that AAB in Play Console. Do not share keystore passwords in chat or git.
+
 ## Tests
 
 ```bash
